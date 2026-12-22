@@ -1,5 +1,23 @@
 # TeslaCam Viewer
 
+**Open the app: https://rene-sackers.github.io/TeslaCamViewer/**
+
+![The player with four cameras, the calendar, the clip list and the filter menu](docs/screenshot-player.webp)
+
+![Selecting a section of a clip to export](docs/screenshot-export.png)
+
+With https://teslacamviewer.com/ now requiring a "license" to view more than 10 clips and export anything, https://teslacam.martinstockzell.se/ not being quite my style/not fully meeting my needs, and seemingly not working at all right now for me, and my own project https://github.com/Rene-Sackers/TeslaCamPlayer having become very, very stale, I decided to one-shot this tool again using Opus 5.6.
+
+I haven't seen a single line of code, it's fully vibed, but it does exactly what I want. It works on Android with a M.2 SSD plugged into the phone containing the footage, which is my main goal. But it works a lot faster and better on a PC.
+
+As mentioned in the AI generated docs below, it's 100% local. It's literally a static .html page that reads files directly from your disk and keeps them in-browser. No files are uploaded.
+
+I've only tested it with footage from my 2018 Tesla Model S, but Claude has downloaded some HW4 footage to test with, and it _should_ work.
+
+Hope it helps someone else. Enjoy.
+
+---
+
 Watch Tesla dashcam and Sentry clips in the browser, with all cameras in sync. It is a static web
 app: there is no server, and your clips never leave your device.
 
