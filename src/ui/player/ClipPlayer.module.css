@@ -1,0 +1,80 @@
+.player {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background: var(--color-surface);
+}
+
+.cameras {
+  flex: 1;
+  min-height: 0;
+}
+
+.bottom {
+  padding: var(--space-1) var(--space-4) var(--space-2);
+}
+
+.telemetry {
+  position: absolute;
+  bottom: var(--space-3);
+  left: 50%;
+  width: min(100% - 2 * var(--space-3), 760px);
+  transform: translateX(-50%);
+}
+
+.route {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  width: clamp(88px, 18%, 180px);
+}
+
+.spinner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 40px;
+  height: 40px;
+  margin: -20px;
+  border: 3px solid rgb(255 255 255 / 25%);
+  border-top-color: #fff;
+  border-radius: 50%;
+  opacity: 0;
+  /* Most seeks finish before the spinner appears. */
+  animation:
+    spin 900ms linear infinite,
+    appear 1ms 400ms forwards;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes appear {
+  to {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 900px) and (orientation: portrait) {
+  .cameras {
+    flex: none;
+  }
+
+  .bottom {
+    padding: 0 var(--space-3) var(--space-1);
+  }
+
+  .telemetry {
+    bottom: var(--space-1);
+    width: calc(100% - 2 * var(--space-1));
+  }
+
+  .route {
+    top: var(--space-1);
+    right: var(--space-1);
+  }
+}

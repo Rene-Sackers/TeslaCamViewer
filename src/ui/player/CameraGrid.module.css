@@ -1,0 +1,110 @@
+.grid {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: repeat(max(var(--small-cameras), 1), minmax(0, 1fr));
+  gap: 2px;
+  height: 100%;
+  min-height: 0;
+  background: #000;
+}
+
+.tile {
+  position: relative;
+  grid-row: 2;
+  aspect-ratio: 4 / 3;
+  max-height: 26vh;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: #000;
+  overflow: hidden;
+}
+
+.tile[data-main] {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  aspect-ratio: auto;
+  max-height: none;
+  height: 100%;
+  min-height: 0;
+  color: inherit;
+  cursor: default;
+}
+
+.tile:not([data-main]):hover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 2px var(--color-accent);
+}
+
+.videos,
+.videos :global(.camera-videos),
+.videos video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.videos video {
+  object-fit: contain;
+  visibility: hidden;
+}
+
+.videos video[data-displayed] {
+  visibility: visible;
+}
+
+.label {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-small);
+  background: var(--color-overlay);
+  font-size: 0.75rem;
+}
+
+.message {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-small);
+}
+
+/* Covers the main camera, but lets clicks through except on its contents. */
+.overlay {
+  position: relative;
+  grid-row: 1;
+  grid-column: 1 / -1;
+  min-height: 0;
+  pointer-events: none;
+}
+
+.overlay > * {
+  pointer-events: auto;
+}
+
+@media (max-width: 900px) and (orientation: portrait) {
+  .grid {
+    height: auto;
+    grid-template-rows: auto auto;
+  }
+
+  .tile[data-main] {
+    aspect-ratio: 4 / 3;
+  }
+
+  .label {
+    top: var(--space-1);
+    left: var(--space-1);
+    padding: 0 var(--space-1);
+    font-size: 0.625rem;
+  }
+}

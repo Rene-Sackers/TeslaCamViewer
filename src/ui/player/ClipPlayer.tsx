@@ -1,0 +1,147 @@
+import { useRef, useState } from 'react';
+import { describeClip } from '../../domain/categories.ts';
+import type { CameraId } from '../../domain/cameras.ts';
+import type { Clip } from '../../domain/clip.ts';
+import { eventLeadIn, type Timeline } from '../../domain/timeline.ts';
+import type { PlaybackEngine } from '../../player/PlaybackEngine.ts';
+import { usePlaybackEngine, usePlaybackState, usePlaybackTime } from '../../player/usePlayback.ts';
+import { useTelemetry, type ClipTelemetry } from '../../player/useTelemetry.ts';
+import type { Settings } from '../../settings.ts';
+import { RouteSketch } from '../telemetry/RouteSketch.tsx';
+import { TelemetryOverlay } from '../telemetry/TelemetryOverlay.tsx';
+import { CameraGrid } from './CameraGrid.tsx';
+import styles from './ClipPlayer.module.css';
+import { PlayerControls } from './PlayerControls.tsx';
+import { TimelineBar } from './TimelineBar.tsx';
+import { useFullscreen } from './useFullscreen.ts';
+import { usePlayerShortcuts } from './usePlayerShortcuts.ts';
+
+interface ClipPlayerProps {
+  clip: Clip;
+  timeline: Timeline;
+  settings: Settings;
+  onSettingsChange(changes: Partial<Settings>): void;
+  onOlderClip?: () => void;
+  onNewerClip?: () => void;
+}
+
+export function ClipPlayer(props: ClipPlayerProps) {
+  const engine = usePlaybackEngine(props.timeline, props.clip.cameras);
+  return engine ? <PlayerView {...props} engine={engine} /> : null;
+}
+
+function PlayerView({
+  clip,
+  timeline,
+  settings,
+  onSettingsChange,
+  onOlderClip,
+  onNewerClip,
+  engine,
+}: ClipPlayerProps & { engine: PlaybackEngine }) {
+  const view = useRef<HTMLElement>(null);
+  const { cameras, loading, segmentIndex } = usePlaybackState(engine);
+  const [mainCamera, setMainCamera] = useState<CameraId>(clip.cameras[0]!);
+  const { isFullscreen, toggleFullscreen } = useFullscreen(view);
+  const telemetry = useTelemetry(timeline, segmentIndex);
+
+  const eventStart = eventLeadIn(timeline);
+  const jumpToEvent =
+    eventStart === undefined
+      ? undefined
+      : () => {
+          engine.seek(eventStart);
+          engine.play();
+        };
+  const toggleTelemetry = () => onSettingsChange({ showTelemetry: !settings.showTelemetry });
+
+  usePlayerShortcuts({
+    ' ': () => engine.toggle(),
+    ArrowLeft: () => engine.skip(-5),
+    ArrowRight: () => engine.skip(5),
+    ',': () => engine.step(-1),
+    '.': () => engine.step(1),
+    e: jumpToEvent,
+    p: onOlderClip,
+    n: onNewerClip,
+    t: toggleTelemetry,
+    f: toggleFullscreen,
+    ...Object.fromEntries(
+      clip.cameras.map((camera, index) => [String(index + 1), () => setMainCamera(camera)]),
+    ),
+  });
+
+  return (
+    <section ref={view} className={styles.player} aria-label="Player">
+      <div className={styles.cameras}>
+        <CameraGrid
+          players={engine.players}
+          statuses={cameras}
+          mainCamera={mainCamera}
+          onMainCameraChange={setMainCamera}
+        >
+          {loading && <div className={styles.spinner} role="status" aria-label="Loading video" />}
+          {settings.showTelemetry && (
+            <DrivingData
+              engine={engine}
+              segmentIndex={segmentIndex}
+              telemetry={telemetry}
+              clip={clip}
+              settings={settings}
+              onSettingsChange={onSettingsChange}
+            />
+          )}
+        </CameraGrid>
+      </div>
+      <div className={styles.bottom}>
+        <TimelineBar engine={engine} eventLabel={describeClip(clip)} />
+        <PlayerControls
+          engine={engine}
+          onOlderClip={onOlderClip}
+          onNewerClip={onNewerClip}
+          onJumpToEvent={jumpToEvent}
+          showTelemetry={settings.showTelemetry}
+          onToggleTelemetry={toggleTelemetry}
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={toggleFullscreen}
+        />
+      </div>
+    </section>
+  );
+}
+
+interface DrivingDataProps {
+  engine: PlaybackEngine;
+  segmentIndex: number;
+  telemetry: ClipTelemetry;
+  clip: Clip;
+  settings: Settings;
+  onSettingsChange(changes: Partial<Settings>): void;
+}
+
+/** Separate component, so that only this part renders while the video plays. */
+function DrivingData({
+  engine,
+  segmentIndex,
+  telemetry,
+  clip,
+  settings,
+  onSettingsChange,
+}: DrivingDataProps) {
+  usePlaybackTime(engine);
+  const sample = telemetry.sampleAt(segmentIndex, engine.time);
+  return (
+    <>
+      <div className={styles.route}>
+        <RouteSketch route={telemetry.route} position={sample} event={clip.event?.position} />
+      </div>
+      <div className={styles.telemetry}>
+        <TelemetryOverlay
+          sample={sample}
+          unit={settings.speedUnit}
+          onUnitChange={(speedUnit) => onSettingsChange({ speedUnit })}
+        />
+      </div>
+    </>
+  );
+}

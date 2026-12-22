@@ -1,0 +1,26 @@
+.viewer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+
+.main {
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Tablets and phones held sideways. */
+@media (max-width: 900px) {
+  .viewer {
+    grid-template-columns: minmax(0, 1fr) 240px;
+  }
+}
+
+@media (max-width: 900px) and (orientation: portrait) {
+  .viewer {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+}
