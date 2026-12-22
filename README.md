@@ -31,7 +31,8 @@ anything.
 On Android you also choose the folder on every visit, because reading it with lasting access is very
 slow there. Before you delete something, Chrome asks you to choose the folder once more.
 
-To delete several clips, press _Select_ above the list, or press and hold a clip.
+To delete several clips, press _Select_ above the list, or press and hold a clip. Every clip then has
+a checkbox. You can still open and watch clips while you decide which ones to select.
 
 The list of events appears first, based on the names of their folders. The app then reads what is in
 them, starting with the clips you are looking at. The next time it only reads what is new. If you changed files inside an event folder yourself, press _Read the folder again_.

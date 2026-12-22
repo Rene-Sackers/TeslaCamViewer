@@ -31,15 +31,8 @@
 
 .clip {
   display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  width: 100%;
   height: calc(100% - 4px);
-  padding: var(--space-1) var(--space-2);
-  border: 0;
   border-radius: var(--radius);
-  background: transparent;
-  text-align: left;
   user-select: none;
 }
 
@@ -47,13 +40,43 @@
   background: var(--color-surface-raised);
 }
 
-.clip[aria-pressed='true'],
-.clip[aria-checked='true'] {
+.clip[data-open] {
   background: color-mix(in srgb, var(--color-accent) 22%, var(--color-surface));
 }
 
-.clip:focus-visible {
+.open,
+.checkbox {
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+}
+
+.open:focus-visible,
+.checkbox:focus-visible {
   outline-offset: -2px;
+}
+
+.open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  text-align: left;
+}
+
+/* Wider than the box it shows, so that it is easy to hit without opening the clip. */
+.checkbox {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+}
+
+.checkbox + .open {
+  padding-left: 0;
 }
 
 .mark {

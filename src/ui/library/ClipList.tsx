@@ -28,7 +28,7 @@ interface ClipListProps {
   locked: ReadonlySet<string>;
   selectedId: string | undefined;
   onSelect(clip: Clip): void;
-  /** Ids of the marked clips. While this is set, clicking a clip marks it instead of opening it. */
+  /** Ids of the marked clips. While this is set, every clip has a checkbox. */
   marked: ReadonlySet<string> | undefined;
   /** Called on a long press or right click. */
   onStartMarking(clip: Clip): void;
@@ -144,9 +144,8 @@ export function ClipList({
                   isLocked={locked.has(row.clip.id)}
                   isSelected={row.clip.id === selectedId}
                   isMarked={marked?.has(row.clip.id)}
-                  onClick={(event) =>
-                    marked ? mark(row.clip, event.shiftKey) : onSelect(row.clip)
-                  }
+                  onOpen={() => onSelect(row.clip)}
+                  onToggleMark={(event) => mark(row.clip, event.shiftKey)}
                   onLongPress={() => {
                     if (marked) return;
                     lastMarked.current = row.clip.id;
@@ -168,46 +167,59 @@ interface ClipRowProps {
   isSelected: boolean;
   /** Undefined while the user is not marking clips. */
   isMarked: boolean | undefined;
-  onClick(event: MouseEvent): void;
+  onOpen(): void;
+  onToggleMark(event: MouseEvent): void;
   onLongPress(): void;
 }
 
-function ClipRow({ clip, isLocked, isSelected, isMarked, onClick, onLongPress }: ClipRowProps) {
-  const pressHandlers = useLongPress(onClick, onLongPress);
+function ClipRow({
+  clip,
+  isLocked,
+  isSelected,
+  isMarked,
+  onOpen,
+  onToggleMark,
+  onLongPress,
+}: ClipRowProps) {
+  const pressHandlers = useLongPress(onOpen, onLongPress);
   const thumbnail = useThumbnail(clip);
   const TypeIcon = TYPE_ICONS[clip.type];
   const CategoryIcon = CATEGORY_ICONS[categorize(clip).id];
   const place = clip.event?.city;
 
   return (
-    <button
-      type="button"
-      className={styles.clip}
-      role={isMarked === undefined ? undefined : 'checkbox'}
-      aria-checked={isMarked}
-      aria-pressed={isMarked === undefined ? isSelected : undefined}
-      {...pressHandlers}
-    >
+    <div className={styles.clip} data-open={isSelected || undefined}>
       {isMarked !== undefined && (
-        <span className={styles.mark} data-on={isMarked || undefined}>
-          {isMarked && <Check aria-hidden size={14} strokeWidth={3} />}
-        </span>
+        <button
+          type="button"
+          className={styles.checkbox}
+          role="checkbox"
+          aria-checked={isMarked}
+          aria-label={`Select ${describeClip(clip)}, ${formatTime(clip.time)}`}
+          onClick={onToggleMark}
+        >
+          <span className={styles.mark} data-on={isMarked || undefined}>
+            {isMarked && <Check aria-hidden size={14} strokeWidth={3} />}
+          </span>
+        </button>
       )}
-      <span className={styles.thumbnail}>
-        {thumbnail ? <img src={thumbnail} alt="" /> : <TypeIcon aria-hidden />}
-      </span>
-      <span className={styles.details}>
-        <span className={styles.title}>
-          <CategoryIcon aria-hidden size={16} />
-          <span>{describeClip(clip)}</span>
-          {isLocked && <LockKeyhole size={14} aria-label="Encrypted" />}
+      <button type="button" className={styles.open} aria-pressed={isSelected} {...pressHandlers}>
+        <span className={styles.thumbnail}>
+          {thumbnail ? <img src={thumbnail} alt="" /> : <TypeIcon aria-hidden />}
         </span>
-        <span className={styles.meta}>
-          {formatTime(clip.time)}
-          {clip.segments.length > 0 && ` · ${formatDuration(estimateDuration(clip))}`}
-          {place && ` · ${place}`}
+        <span className={styles.details}>
+          <span className={styles.title}>
+            <CategoryIcon aria-hidden size={16} />
+            <span>{describeClip(clip)}</span>
+            {isLocked && <LockKeyhole size={14} aria-label="Encrypted" />}
+          </span>
+          <span className={styles.meta}>
+            {formatTime(clip.time)}
+            {clip.segments.length > 0 && ` · ${formatDuration(estimateDuration(clip))}`}
+            {place && ` · ${place}`}
+          </span>
         </span>
-      </span>
-    </button>
+      </button>
+    </div>
   );
 }

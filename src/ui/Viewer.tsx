@@ -81,9 +81,13 @@ export function Viewer({
     onDeleteClips ? action() : setExplainsNoDeletion(true);
 
   const confirmDelete = () => {
-    if (toDelete) onDeleteClips?.(toDelete);
+    if (!toDelete) return;
+    onDeleteClips?.(toDelete);
     setToDelete(undefined);
-    setMarked(undefined);
+    // Deleting only the open clip must not lose the other clips the user has marked.
+    const deleted = new Set(toDelete.map((clip) => clip.id));
+    const left = [...(marked ?? [])].filter((id) => !deleted.has(id));
+    setMarked(left.length > 0 ? new Set(left) : undefined);
   };
 
   // Without a clip there is no button to bring the sidebar back.
