@@ -19,6 +19,7 @@ export function DeleteDialog({ clips, onConfirm, onCancel }: DeleteDialogProps) 
     <ConfirmDialog
       title={isSingle ? 'Delete this clip?' : `Delete ${clips.length} clips?`}
       confirmLabel="Delete"
+      isDestructive
       onConfirm={onConfirm}
       onCancel={onCancel}
     >

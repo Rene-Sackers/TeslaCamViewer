@@ -23,7 +23,7 @@ interface ClipPlayerProps {
   onSettingsChange(changes: Partial<Settings>): void;
   onOlderClip?: () => void;
   onNewerClip?: () => void;
-  onDelete?: () => void;
+  onDelete(): void;
 }
 
 export function ClipPlayer(props: ClipPlayerProps) {

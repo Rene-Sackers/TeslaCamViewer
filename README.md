@@ -27,6 +27,8 @@ later.
 Chrome and Edge remember the last five folders and can delete clips. Other browsers only give access
 to the files once, so there you choose the folder on every visit and cannot delete anything.
 
+To delete several clips, press _Select_ above the list, or press and hold a clip.
+
 Deleted clips do not go to the recycle bin. Files in an event folder that the app does not know are
 left alone.
 

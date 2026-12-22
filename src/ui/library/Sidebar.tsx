@@ -1,4 +1,4 @@
-import { ListChecks, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { useMemo, useState, type ReactNode, type Ref } from 'react';
 import { categorize, type CategoryId, type HiddenCategories } from '../../domain/categories.ts';
 import type { Clip } from '../../domain/clip.ts';
@@ -22,9 +22,10 @@ interface SidebarProps {
   onSelectDay(day: string): void;
   /** Ids of the clips marked for deletion. Undefined while the user is not marking clips. */
   marked: ReadonlySet<string> | undefined;
+  /** Called with the first clip to mark, if the user started from one. */
+  onStartMarking(clip?: Clip): void;
   onMarkedChange(marked: ReadonlySet<string> | undefined): void;
-  /** Undefined where the browser cannot delete files. */
-  onDelete?: (clips: readonly Clip[]) => void;
+  onDelete(clips: readonly Clip[]): void;
   hiddenCategories: HiddenCategories;
   onHiddenCategoriesChange(hidden: HiddenCategories): void;
   onRefresh?: () => void;
@@ -49,6 +50,7 @@ export function Sidebar({
   onSelect,
   onSelectDay,
   marked,
+  onStartMarking,
   onMarkedChange,
   onDelete,
   hiddenCategories,
@@ -77,7 +79,7 @@ export function Sidebar({
         <Calendar {...calendar} />
       </div>
       <div className={styles.toolbar}>
-        {marked && onDelete ? (
+        {marked ? (
           <MarkingToolbar
             clips={visibleClips}
             marked={marked}
@@ -86,19 +88,17 @@ export function Sidebar({
           />
         ) : (
           <>
-            <span className={styles.count}>
+            <span className={`${styles.count} ${styles.total}`}>
               {visibleClips.length < clips.length && `${visibleClips.length} of `}
               {clips.length === 1 ? '1 clip' : `${clips.length} clips`}
             </span>
             <CalendarMenu {...calendar} className={styles.calendarButton} />
             {onRefresh && <IconButton icon={RefreshCw} label="Refresh" onClick={onRefresh} />}
             {folderMenu}
-            {onDelete && visibleClips.length > 0 && (
-              <IconButton
-                icon={ListChecks}
-                label="Select clips"
-                onClick={() => onMarkedChange(new Set())}
-              />
+            {visibleClips.length > 0 && (
+              <button type="button" className={styles.select} onClick={() => onStartMarking()}>
+                Select
+              </button>
             )}
             <FilterMenu
               counts={counts}
@@ -116,6 +116,7 @@ export function Sidebar({
           selectedId={selectedId}
           onSelect={onSelect}
           marked={marked}
+          onStartMarking={onStartMarking}
           onMarkedChange={onMarkedChange}
           onVisibleDayChange={setVisibleDay}
         />

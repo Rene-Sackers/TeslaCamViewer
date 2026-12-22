@@ -14,8 +14,7 @@ interface ClipViewProps {
   onSettingsChange(changes: Partial<Settings>): void;
   onOlderClip?: () => void;
   onNewerClip?: () => void;
-  /** Undefined where the browser cannot delete files. */
-  onDelete?: () => void;
+  onDelete(): void;
 }
 
 export function ClipView({ isLocked, ...props }: ClipViewProps) {

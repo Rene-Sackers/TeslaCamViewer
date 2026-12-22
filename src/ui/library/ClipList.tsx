@@ -12,6 +12,7 @@ import {
 import { categorize, describeClip } from '../../domain/categories.ts';
 import { estimateDuration, type Clip } from '../../domain/clip.ts';
 import { dayKey, formatDay, formatDuration, formatTime } from '../../domain/wallTime.ts';
+import { useLongPress } from '../common/useLongPress.ts';
 import { CATEGORY_ICONS, TYPE_ICONS } from './categoryIcons.ts';
 import styles from './ClipList.module.css';
 import { useThumbnail } from './useThumbnail.ts';
@@ -29,6 +30,8 @@ interface ClipListProps {
   onSelect(clip: Clip): void;
   /** Ids of the marked clips. While this is set, clicking a clip marks it instead of opening it. */
   marked: ReadonlySet<string> | undefined;
+  /** Called on a long press or right click. */
+  onStartMarking(clip: Clip): void;
   onMarkedChange(marked: ReadonlySet<string>): void;
   /** Called with the day at the top of the list while the user scrolls. */
   onVisibleDayChange(day: string): void;
@@ -59,6 +62,7 @@ export function ClipList({
   selectedId,
   onSelect,
   marked,
+  onStartMarking,
   onMarkedChange,
   onVisibleDayChange,
 }: ClipListProps) {
@@ -133,6 +137,11 @@ export function ClipList({
                   onClick={(event) =>
                     marked ? mark(row.clip, event.shiftKey) : onSelect(row.clip)
                   }
+                  onLongPress={() => {
+                    if (marked) return;
+                    lastMarked.current = row.clip.id;
+                    onStartMarking(row.clip);
+                  }}
                 />
               )}
             </li>
@@ -150,9 +159,11 @@ interface ClipRowProps {
   /** Undefined while the user is not marking clips. */
   isMarked: boolean | undefined;
   onClick(event: MouseEvent): void;
+  onLongPress(): void;
 }
 
-function ClipRow({ clip, isLocked, isSelected, isMarked, onClick }: ClipRowProps) {
+function ClipRow({ clip, isLocked, isSelected, isMarked, onClick, onLongPress }: ClipRowProps) {
+  const pressHandlers = useLongPress(onClick, onLongPress);
   const thumbnail = useThumbnail(clip);
   const TypeIcon = TYPE_ICONS[clip.type];
   const CategoryIcon = CATEGORY_ICONS[categorize(clip).id];
@@ -165,7 +176,7 @@ function ClipRow({ clip, isLocked, isSelected, isMarked, onClick }: ClipRowProps
       role={isMarked === undefined ? undefined : 'checkbox'}
       aria-checked={isMarked}
       aria-pressed={isMarked === undefined ? isSelected : undefined}
-      onClick={onClick}
+      {...pressHandlers}
     >
       {isMarked !== undefined && (
         <span className={styles.mark} data-on={isMarked || undefined}>

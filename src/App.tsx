@@ -23,6 +23,7 @@ export function App() {
           recentFolders={library.recentFolders}
           onOpenRecent={(folder) => void library.openRecent(folder)}
           onChooseFolder={chooseFolder}
+          onPickFolder={pickFolder && (() => void pickFolder())}
           onRefresh={library.refresh && (() => void library.refresh?.())}
           onDeleteClips={library.deleteClips && ((clips) => void library.deleteClips?.(clips))}
         />

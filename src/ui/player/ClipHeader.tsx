@@ -8,7 +8,7 @@ import styles from './ClipHeader.module.css';
 
 interface ClipHeaderProps {
   clip: Clip;
-  onDelete?: () => void;
+  onDelete(): void;
   showSidebar: boolean;
   onToggleSidebar(): void;
 }
@@ -41,7 +41,7 @@ export function ClipHeader({ clip, onDelete, showSidebar, onToggleSidebar }: Cli
           </a>
         )}
       </div>
-      {onDelete && <IconButton icon={Trash2} label="Delete clip (Del)" onClick={onDelete} />}
+      <IconButton icon={Trash2} label="Delete clip (Del)" onClick={onDelete} />
       <IconButton
         icon={PanelRight}
         label="Clip list (L)"

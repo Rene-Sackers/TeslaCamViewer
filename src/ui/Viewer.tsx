@@ -5,6 +5,7 @@ import { dayKey } from '../domain/wallTime.ts';
 import type { RecentFolder } from '../library/folderStore.ts';
 import { useSettings } from '../settings.ts';
 import type { ClipListHandle } from './library/ClipList.tsx';
+import { DeleteAccessDialog } from './library/DeleteAccessDialog.tsx';
 import { DeleteDialog } from './library/DeleteDialog.tsx';
 import { FolderMenu } from './library/FolderMenu.tsx';
 import { Sidebar } from './library/Sidebar.tsx';
@@ -18,8 +19,10 @@ interface ViewerProps {
   recentFolders: readonly RecentFolder[];
   onOpenRecent(folder: RecentFolder): void;
   onChooseFolder(): void;
+  /** Opens the picker that gives lasting access. Undefined if the browser has none. */
+  onPickFolder?: () => void;
   onRefresh?: () => void;
-  /** Undefined where the browser cannot delete files. */
+  /** Undefined if the browser only gave one-time access to the files. */
   onDeleteClips?: (clips: readonly Clip[]) => void;
 }
 
@@ -31,6 +34,7 @@ export function Viewer({
   recentFolders,
   onOpenRecent,
   onChooseFolder,
+  onPickFolder,
   onRefresh,
   onDeleteClips,
 }: ViewerProps) {
@@ -43,6 +47,7 @@ export function Viewer({
   const [opened, setOpened] = useState(visibleClips[0]);
   const [marked, setMarked] = useState<ReadonlySet<string>>();
   const [toDelete, setToDelete] = useState<readonly Clip[]>();
+  const [needsAccess, setNeedsAccess] = useState(false);
 
   // A clip that gets filtered out stays open, so that filtering does not interrupt watching.
   // After deleting the open clip, the one before it takes its place.
@@ -56,6 +61,9 @@ export function Viewer({
     list.current?.scrollToClip(clip.id);
   };
   const opener = (clip: Clip | undefined) => clip && (() => open(clip));
+
+  // Without access the buttons stay visible and explain what is needed.
+  const ifDeletable = (action: () => void) => (onDeleteClips ? action() : setNeedsAccess(true));
 
   const confirmDelete = () => {
     if (toDelete) onDeleteClips?.(toDelete);
@@ -78,7 +86,7 @@ export function Viewer({
             onSettingsChange={changeSettings}
             onOlderClip={opener(visibleClips.find((clip) => clip.time < selected.time))}
             onNewerClip={opener(visibleClips.findLast((clip) => clip.time > selected.time))}
-            onDelete={onDeleteClips && (() => setToDelete([selected]))}
+            onDelete={() => ifDeletable(() => setToDelete([selected]))}
           />
         )}
       </main>
@@ -92,8 +100,9 @@ export function Viewer({
           onSelect={setOpened}
           onSelectDay={(day) => opener(visibleClips.find((clip) => dayKey(clip.time) === day))?.()}
           marked={marked}
+          onStartMarking={(clip) => ifDeletable(() => setMarked(new Set(clip && [clip.id])))}
           onMarkedChange={setMarked}
-          onDelete={onDeleteClips && setToDelete}
+          onDelete={setToDelete}
           hiddenCategories={settings.hiddenCategories}
           onHiddenCategoriesChange={(hiddenCategories) => changeSettings({ hiddenCategories })}
           onRefresh={onRefresh}
@@ -106,6 +115,9 @@ export function Viewer({
             />
           }
         />
+      )}
+      {needsAccess && (
+        <DeleteAccessDialog onPickFolder={onPickFolder} onClose={() => setNeedsAccess(false)} />
       )}
       {toDelete && (
         <DeleteDialog

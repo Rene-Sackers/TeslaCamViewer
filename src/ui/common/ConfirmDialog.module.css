@@ -43,10 +43,15 @@
 
 .actions .confirm {
   border-color: transparent;
-  background: var(--color-danger);
+  background: var(--confirm-color);
   font-weight: 600;
+  --confirm-color: var(--color-accent-strong);
+}
+
+.actions .confirm[data-destructive='true'] {
+  --confirm-color: var(--color-danger);
 }
 
 .actions .confirm:hover {
-  background: color-mix(in srgb, var(--color-danger) 85%, #fff);
+  background: color-mix(in srgb, var(--confirm-color) 85%, #fff);
 }
