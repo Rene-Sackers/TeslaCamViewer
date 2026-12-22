@@ -6,7 +6,11 @@ const MP4_EPOCH_OFFSET = 2_082_844_800;
 /** Enough to hold the movie header, which is the first box inside `moov`. */
 const MOVIE_HEADER_BYTES = 256;
 
-export async function readRange(file: Blob, start: number, end: number): Promise<DataView> {
+export async function readRange(
+  file: Blob,
+  start: number,
+  end: number,
+): Promise<DataView<ArrayBuffer>> {
   return new DataView(await file.slice(start, end).arrayBuffer());
 }
 
