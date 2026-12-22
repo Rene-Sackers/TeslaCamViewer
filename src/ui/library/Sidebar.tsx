@@ -48,6 +48,7 @@ export function Sidebar({
 }: SidebarProps) {
   const [visibleDay, setVisibleDay] = useState<string>();
   const counts = useMemo(() => countCategories(clips), [clips]);
+  const selected = clips.find((clip) => clip.id === selectedId);
   const days = useMemo(
     () => new Set(visibleClips.map((clip) => dayKey(clip.time))),
     [visibleClips],
@@ -56,7 +57,12 @@ export function Sidebar({
   return (
     <aside className={styles.sidebar}>
       <div className={styles.calendar}>
-        <Calendar days={days} selected={visibleDay} onSelect={onSelectDay} />
+        <Calendar
+          days={days}
+          selected={selected && dayKey(selected.time)}
+          inView={visibleDay}
+          onSelect={onSelectDay}
+        />
       </div>
       <div className={styles.toolbar}>
         <span className={styles.count}>

@@ -7,8 +7,10 @@ import { adjacentMonth, monthGrid, monthOf, monthsOf, toTime } from './calendarM
 interface CalendarProps {
   /** Days with clips, as `2026-01-31`. Only these can be picked. */
   days: ReadonlySet<string>;
-  /** The day of the clip currently in view. The calendar moves to its month when this changes. */
+  /** The day of the open clip. */
   selected?: string;
+  /** The day the list is scrolled to. The calendar follows this and `selected` when they change. */
+  inView?: string;
   onSelect(day: string): void;
 }
 
@@ -27,29 +29,28 @@ const WEEKDAYS = monthGrid('2026-01')
   .slice(0, 7)
   .map((day) => weekdayFormat.format(toTime(day)));
 
-export function Calendar({ days, selected, onSelect }: CalendarProps) {
+export function Calendar({ days, selected, inView, onSelect }: CalendarProps) {
   const months = useMemo(() => monthsOf(days), [days]);
 
-  // Set while the user looks at another month than that of the selected day.
-  const [browsedMonth, setBrowsedMonth] = useState<string>();
-  const [previousSelected, setPreviousSelected] = useState(selected);
-  if (selected !== previousSelected) {
-    setPreviousSelected(selected);
-    setBrowsedMonth(undefined);
+  const [month, setMonth] = useState(() => monthOf(selected ?? months.at(-1) ?? TODAY));
+  const [followed, setFollowed] = useState({ selected, inView });
+  if (followed.selected !== selected || followed.inView !== inView) {
+    setFollowed({ selected, inView });
+    const day = followed.selected === selected ? inView : selected;
+    if (day) setMonth(monthOf(day));
   }
 
-  const month = browsedMonth ?? monthOf(selected ?? months.at(-1) ?? TODAY);
   const previousMonth = adjacentMonth(months, month, -1);
   const nextMonth = adjacentMonth(months, month, 1);
 
   const calendarRef = useRef<HTMLDivElement>(null);
   useWheelSteps(calendarRef, (direction) => {
     const target = direction === 1 ? nextMonth : previousMonth;
-    if (target) setBrowsedMonth(target);
+    if (target) setMonth(target);
   });
 
   function selectDay(day: string) {
-    setBrowsedMonth(monthOf(day));
+    setMonth(monthOf(day));
     onSelect(day);
   }
 
@@ -60,7 +61,7 @@ export function Calendar({ days, selected, onSelect }: CalendarProps) {
           icon={ChevronLeft}
           label="Previous month with clips"
           disabled={!previousMonth}
-          onClick={() => setBrowsedMonth(previousMonth)}
+          onClick={() => setMonth(previousMonth!)}
         />
         <span className={styles.title} aria-live="polite">
           {monthFormat.format(toTime(month))}
@@ -69,7 +70,7 @@ export function Calendar({ days, selected, onSelect }: CalendarProps) {
           icon={ChevronRight}
           label="Next month with clips"
           disabled={!nextMonth}
-          onClick={() => setBrowsedMonth(nextMonth)}
+          onClick={() => setMonth(nextMonth!)}
         />
       </div>
 
