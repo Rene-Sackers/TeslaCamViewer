@@ -155,13 +155,29 @@ export interface TimelinePosition {
   segmentIndex: number;
 }
 
-/** Finds the segment at a given time. Inside a gap, the start of the next segment is returned. */
-export function locate(timeline: Timeline, time: number): TimelinePosition {
+/** Stay this far from the end of a segment, so its last frame is shown and not the next segment. */
+const BEFORE_GAP_SECONDS = 0.1;
+
+/** Finds the segment at a given time. For a time in a gap, `inGap` picks the footage around it. */
+export function locate(
+  timeline: Timeline,
+  time: number,
+  inGap: 'before' | 'after' = 'after',
+): TimelinePosition {
   const { segments, duration } = timeline;
   const clamped = Math.min(Math.max(time, 0), duration);
   const index = segments.findIndex((segment) => clamped < segment.start + segment.duration);
   if (index === -1) return { time: duration, segmentIndex: segments.length - 1 };
-  return { time: Math.max(clamped, segments[index]!.start), segmentIndex: index };
+
+  const { start } = segments[index]!;
+  const previous = segments[index - 1];
+  if (clamped < start && inGap === 'before' && previous) {
+    return {
+      time: previous.start + previous.duration - BEFORE_GAP_SECONDS,
+      segmentIndex: index - 1,
+    };
+  }
+  return { time: Math.max(clamped, start), segmentIndex: index };
 }
 
 /** Where to start watching for the event, or undefined if the clip has none. */

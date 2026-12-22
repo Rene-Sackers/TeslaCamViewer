@@ -48,7 +48,7 @@ export const CATEGORIES: readonly Category[] = [
     id: 'sentry.acceleration',
     type: 'sentry',
     label: 'Bump or movement',
-    matches: (reason) => reason.startsWith('sentry_aware_accel'),
+    matches: (reason) => /^sentry_\w*accel/.test(reason),
   },
   { id: 'sentry.other', type: 'sentry', label: 'Other', matches: () => true },
   { id: 'recent', type: 'recent', label: 'Recent', matches: () => true },

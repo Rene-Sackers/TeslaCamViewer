@@ -16,6 +16,7 @@ describe('categories', () => {
     ['saved', undefined, 'saved.other'],
     ['sentry', 'sentry_aware_object_detection', 'sentry.object'],
     ['sentry', 'sentry_aware_accel_0.417416', 'sentry.acceleration'],
+    ['sentry', 'sentry_panic_accel', 'sentry.acceleration'],
     ['sentry', 'something_new', 'sentry.other'],
     ['recent', undefined, 'recent'],
   ] as const)('puts %s / %s in %s', (type, reason, expected) => {

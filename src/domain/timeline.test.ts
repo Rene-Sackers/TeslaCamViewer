@@ -102,6 +102,7 @@ describe('timeline', () => {
     const timeline = timelineOf(twoSegments)!;
     expect(locate(timeline, 30)).toEqual({ time: 30, segmentIndex: 0 });
     expect(locate(timeline, 60)).toEqual({ time: 61, segmentIndex: 1 });
+    expect(locate(timeline, 60, 'before')).toEqual({ time: 58.9, segmentIndex: 0 });
     expect(locate(timeline, 999)).toEqual({ time: 120, segmentIndex: 1 });
     expect(locate(timeline, -5)).toEqual({ time: 0, segmentIndex: 0 });
   });
