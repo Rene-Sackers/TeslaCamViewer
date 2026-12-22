@@ -12,13 +12,14 @@
 .toolbar {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
   border-bottom: 1px solid var(--color-border);
 }
 
 .count {
-  flex: 1;
+  flex: 1 0 auto;
   color: var(--color-text-muted);
   font-size: var(--font-small);
 }
@@ -29,9 +30,28 @@
   text-align: center;
 }
 
-/* On phones the space goes to the video and the list. */
+.toolbar .calendarButton {
+  display: none;
+}
+
+/* On phones the space goes to the video and the list, so the calendar opens from a button. */
 @media (max-width: 900px), (max-height: 600px) {
   .calendar {
     display: none;
+  }
+
+  .toolbar .calendarButton {
+    display: inline-grid;
+  }
+}
+
+/* Phones held sideways have a narrow sidebar. */
+@media (max-width: 900px) and (orientation: landscape) {
+  .toolbar {
+    padding-left: var(--space-3);
+  }
+
+  .toolbar > button {
+    width: 32px;
   }
 }

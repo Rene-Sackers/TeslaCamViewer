@@ -18,6 +18,9 @@
     inset: auto;
     margin: var(--space-1) 0;
     position-area: bottom span-left;
-    position-try-fallbacks: flip-block;
+    position-try-fallbacks:
+      flip-block,
+      flip-inline,
+      flip-block flip-inline;
   }
 }

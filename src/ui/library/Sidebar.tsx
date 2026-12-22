@@ -5,6 +5,7 @@ import type { Clip } from '../../domain/clip.ts';
 import { dayKey } from '../../domain/wallTime.ts';
 import { IconButton } from '../common/IconButton.tsx';
 import { Calendar } from './Calendar.tsx';
+import { CalendarMenu } from './CalendarMenu.tsx';
 import { ClipList, type ClipListHandle } from './ClipList.tsx';
 import { FilterMenu } from './FilterMenu.tsx';
 import { MarkingToolbar } from './MarkingToolbar.tsx';
@@ -63,15 +64,17 @@ export function Sidebar({
     [visibleClips],
   );
 
+  const calendar = {
+    days,
+    selected: selected && dayKey(selected.time),
+    inView: visibleDay,
+    onSelect: onSelectDay,
+  };
+
   return (
     <aside className={styles.sidebar}>
       <div className={styles.calendar}>
-        <Calendar
-          days={days}
-          selected={selected && dayKey(selected.time)}
-          inView={visibleDay}
-          onSelect={onSelectDay}
-        />
+        <Calendar {...calendar} />
       </div>
       <div className={styles.toolbar}>
         {marked && onDelete ? (
@@ -87,6 +90,7 @@ export function Sidebar({
               {visibleClips.length < clips.length && `${visibleClips.length} of `}
               {clips.length === 1 ? '1 clip' : `${clips.length} clips`}
             </span>
+            <CalendarMenu {...calendar} className={styles.calendarButton} />
             {onRefresh && <IconButton icon={RefreshCw} label="Refresh" onClick={onRefresh} />}
             {folderMenu}
             {onDelete && visibleClips.length > 0 && (
