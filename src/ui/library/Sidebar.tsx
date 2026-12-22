@@ -66,9 +66,8 @@ export function Sidebar({
       </div>
       <div className={styles.toolbar}>
         <span className={styles.count}>
-          {visibleClips.length === clips.length
-            ? `${clips.length} clips`
-            : `${visibleClips.length} of ${clips.length} clips`}
+          {visibleClips.length < clips.length && `${visibleClips.length} of `}
+          {clips.length === 1 ? '1 clip' : `${clips.length} clips`}
         </span>
         {onRefresh && <IconButton icon={RefreshCw} label="Refresh" onClick={onRefresh} />}
         <IconButton icon={FolderOpen} label="Choose another folder" onClick={onChooseFolder} />
