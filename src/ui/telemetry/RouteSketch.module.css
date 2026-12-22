@@ -1,0 +1,42 @@
+.sketch {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--radius);
+  background: var(--color-overlay);
+  backdrop-filter: blur(12px) brightness(0.6);
+}
+
+.route {
+  fill: none;
+  stroke: var(--color-text);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.5px;
+  vector-effect: non-scaling-stroke;
+}
+
+.event {
+  fill: var(--color-event);
+  stroke: var(--color-background);
+  stroke-width: 2;
+}
+
+.car {
+  fill: var(--color-accent);
+  stroke: var(--color-text);
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
+.legend path {
+  fill: none;
+  stroke: var(--color-text-muted);
+  stroke-width: 1.5;
+}
+
+.legend text {
+  fill: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
