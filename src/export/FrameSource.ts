@@ -42,6 +42,7 @@ export class FrameSource {
   /** Decoded frames in the order they are shown. */
   private readonly frames: VideoFrame[] = [];
   private nextSample = 0;
+  private isFlushing = false;
   private finished = false;
   private error: unknown;
   private wake = () => {};
@@ -89,15 +90,38 @@ export class FrameSource {
     this.frames.length = 0;
   }
 
+  /**
+   * Asks for the last frames. Must not be awaited: decoders in hardware have few buffers, and only
+   * continue when earlier frames are closed.
+   */
+  private flush(): void {
+    this.isFlushing = true;
+    this.decoder.flush().then(
+      () => {
+        this.finished = true;
+        this.wake();
+      },
+      (error: unknown) => {
+        this.error ??= error;
+        this.wake();
+      },
+    );
+  }
+
+  /** Waits until the decoder has a new frame, room for more data, or is done. */
+  private nextEvent(): Promise<void> {
+    return new Promise((resolve) => (this.wake = resolve));
+  }
+
   private async decodeMore(): Promise<void> {
     const sample = this.samples[this.nextSample];
     if (!sample) {
-      await this.decoder.flush();
-      this.finished = true;
+      if (!this.isFlushing) this.flush();
+      await this.nextEvent();
       return;
     }
     if (this.decoder.decodeQueueSize >= MAX_QUEUED) {
-      await new Promise<void>((resolve) => (this.wake = resolve));
+      await this.nextEvent();
       return;
     }
     this.nextSample++;
