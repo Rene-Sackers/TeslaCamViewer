@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { forEachLimited } from '../concurrency.ts';
 import type { Clip, SourceFile } from '../domain/clip.ts';
+import { asUrgent } from '../driveQueue.ts';
 import { describeError, logged } from '../diagnostics.ts';
 import { buildTimeline, type MediaInfo, type Timeline } from '../domain/timeline.ts';
 import { isPlayableMp4, readMediaInfo } from '../media/mp4File.ts';
@@ -63,7 +64,7 @@ export function useTimeline(clip: Clip): TimelineState {
   const [state, setState] = useState<TimelineState>({ status: 'loading' });
   useEffect(() => {
     const reading = new AbortController();
-    void readState(clip, reading.signal).then((next) => {
+    void asUrgent(readState(clip, reading.signal)).then((next) => {
       if (!reading.signal.aborted) setState(next);
     });
     return () => reading.abort();

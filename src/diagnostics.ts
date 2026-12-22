@@ -5,11 +5,13 @@
  */
 
 const MAX_LINES = 200;
+/** How a folder was opened matters most, so the first lines are always kept. */
+const KEPT_LINES = 100;
 const lines: string[] = [];
 
 export function logStep(text: string): void {
   lines.push(`${(performance.now() / 1000).toFixed(2)}s ${text}`);
-  if (lines.length > MAX_LINES) lines.shift();
+  if (lines.length > MAX_LINES) lines.splice(KEPT_LINES, 1);
 }
 
 export function describeError(error: unknown): string {

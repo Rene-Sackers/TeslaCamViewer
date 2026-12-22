@@ -36,6 +36,8 @@ export interface Clip {
    * clip, or nothing if there are no videos in it.
    */
   readDetails?: () => Promise<Clip | undefined>;
+  /** Why the folder of this clip could not be read. Such a clip has no videos or files. */
+  problem?: string;
 }
 
 /** Whether the videos and the event of this clip are still unknown. */

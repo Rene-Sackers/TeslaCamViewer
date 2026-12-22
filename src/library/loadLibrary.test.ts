@@ -3,7 +3,7 @@ import { isPending, type Clip } from '../domain/clip.ts';
 import { fakeSegment } from '../domain/testing.ts';
 import type { FolderCache } from './folderStore.ts';
 import { applyChange, loadClips, type LibraryChange, type Progress } from './loadLibrary.ts';
-import { foldersFromDirectory, rememberedFolder, type FolderSource } from './sources.ts';
+import { rememberedFolder, searchDirectory, type FolderSource } from './sources.ts';
 
 interface FakeFolder {
   [name: string]: FakeFolder | string;
@@ -41,6 +41,16 @@ const drive = (): FakeFolder => ({
   },
 });
 
+async function findAll(root: FileSystemDirectoryHandle): Promise<FolderSource[]> {
+  const sources: FolderSource[] = [];
+  for await (const found of searchDirectory(root).found) sources.push(...found);
+  return sources;
+}
+
+async function* asFound(sources: readonly FolderSource[]) {
+  yield sources;
+}
+
 async function load(
   present: readonly FolderSource[],
   cache: FolderCache,
@@ -60,7 +70,7 @@ async function load(
     progress = latest;
   };
   await loadClips(
-    { remembered, present: Promise.resolve(present) },
+    { remembered, present: asFound(present) },
     cache,
     () => preferred,
     report,
@@ -71,7 +81,7 @@ async function load(
 
 async function open(entries: FakeFolder, cache: FolderCache, preferred?: readonly string[]) {
   const reads: string[] = [];
-  const sources = await foldersFromDirectory(fakeDirectory('TeslaCam', entries, reads));
+  const sources = await findAll(fakeDirectory('TeslaCam', entries, reads));
   return { ...(await load(sources, cache, preferred)), reads };
 }
 
@@ -85,7 +95,7 @@ describe('loading a folder', () => {
   it('shows events before reading their folders', async () => {
     const reads: string[] = [];
     const root = fakeDirectory('TeslaCam', drive(), reads);
-    const sources = await foldersFromDirectory(root);
+    const sources = await findAll(root);
     expect(reads).toEqual(['TeslaCam', 'TeslaCam/SavedClips']);
     const { changes, clips } = await load(sources, new Map());
     expect(changes[0]!.added.map(({ id, type }) => [id, type])).toEqual([
@@ -117,7 +127,7 @@ describe('loading a folder', () => {
   });
 
   it('does not bring back a clip that was deleted before it was read', async () => {
-    const sources = await foldersFromDirectory(fakeDirectory('TeslaCam', drive(), []));
+    const sources = await findAll(fakeDirectory('TeslaCam', drive(), []));
     const { changes } = await load(sources, new Map());
     const [first, ...others] = changes;
     let clips = applyChange([], first!).filter((clip) => !clip.id.includes('2026-01-02'));
@@ -127,7 +137,7 @@ describe('loading a folder', () => {
 
   it('knows the files of a clip that is deleted before it was read', async () => {
     const reads: string[] = [];
-    const sources = await foldersFromDirectory(fakeDirectory('TeslaCam', drive(), reads));
+    const sources = await findAll(fakeDirectory('TeslaCam', drive(), reads));
     const { changes } = await load(sources, new Map());
     const readBefore = reads.length;
     const details = await changes[0]!.added[0]!.readDetails!();
@@ -176,7 +186,7 @@ describe('loading a folder', () => {
       Archive: { '2025-01-01_10-05-00': { '2025-01-01_10-04-00-front.mp4': '' } },
       TeslaCam: drive(),
     };
-    const sources = await foldersFromDirectory(fakeDirectory('Drive', entries, reads));
+    const sources = await findAll(fakeDirectory('Drive', entries, reads));
     expect(reads).toEqual(['Drive', 'Drive/TeslaCam', 'Drive/TeslaCam/SavedClips']);
     const { clips } = await load(sources, new Map());
     expect(clips).toHaveLength(4);
@@ -215,17 +225,56 @@ describe('loading a folder', () => {
     expect(clips).toHaveLength(60);
   });
 
-  it('skips a folder that cannot be read', async () => {
+  it('keeps a clip that cannot be read, and says why', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const broken: FolderSource = {
       path: 'TeslaCam/SavedClips/2026-01-05_10-05-00',
       read: async () => Promise.reject(new Error('unplugged')),
     };
-    const sources = await foldersFromDirectory(fakeDirectory('TeslaCam', drive(), []));
+    const sources = await findAll(fakeDirectory('TeslaCam', drive(), []));
     const { clips, progress } = await load([broken, ...sources], new Map());
-    expect(clips).toHaveLength(3);
+    expect(clips).toHaveLength(4);
+    expect(clips.map((clip) => clip.problem).filter(Boolean)).toEqual(['Error: unplugged']);
     expect(progress?.done).toBe(4);
     expect(warn).toHaveBeenCalledOnce();
     warn.mockRestore();
+  });
+
+  it('shows and reads the first events while the search goes on', async () => {
+    const reads: string[] = [];
+    const entries = drive();
+    entries.SentryClips = { '2026-01-05_10-05-00': { '2026-01-05_10-04-00-front.mp4': '' } };
+    const { found } = searchDirectory(fakeDirectory('TeslaCam', entries, reads));
+    const readsAtReport: (readonly string[])[] = [];
+    await loadClips(
+      { remembered: [], present: found },
+      new Map(),
+      () => [],
+      () => readsAtReport.push([...reads]),
+      new AbortController().signal,
+    );
+    expect(readsAtReport[0]).toEqual(['TeslaCam', 'TeslaCam/SavedClips']);
+    expect(readsAtReport[1]).toContain('TeslaCam/SavedClips/2026-01-02_10-05-00');
+    expect(readsAtReport[1]).not.toContain('TeslaCam/SentryClips');
+  });
+
+  it('keeps clips whose folder looks empty, and does not remember them as such', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const cache: FolderCache = new Map();
+    const entries = drive();
+    (entries.SavedClips as FakeFolder)['2026-01-02_10-05-00'] = {};
+    const { clips } = await open(entries, cache);
+    expect(clips).toHaveLength(3);
+    expect(clips[1]!.problem).toContain('no files');
+    expect(cache.size).toBe(1);
+    warn.mockRestore();
+  });
+
+  it('remembers its events when their folder looks empty', async () => {
+    const cache: FolderCache = new Map();
+    await open(drive(), cache);
+    const { clips } = await open({ SavedClips: {} }, cache);
+    expect(clips).toHaveLength(2);
+    expect(cache.size).toBe(2);
   });
 });

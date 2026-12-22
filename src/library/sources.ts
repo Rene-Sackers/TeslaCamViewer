@@ -1,6 +1,6 @@
 import { isEventFolderName, isRelevantFile, splitPath } from '../domain/buildClips.ts';
 import type { SourceFile } from '../domain/clip.ts';
-import { logged } from '../diagnostics.ts';
+import { describeError, logStep } from '../diagnostics.ts';
 import type { KnownFolder } from './folderStore.ts';
 
 /** Holds no events, but can hold thousands of files. */
@@ -41,14 +41,44 @@ export function foldersFromFileList(files: Iterable<File>): FolderSource[] {
   }));
 }
 
-async function listFiles(folder: FileSystemDirectoryHandle, path: string): Promise<SourceFile[]> {
-  const files: SourceFile[] = [];
+/** Lists a folder. Browsers only return the entries once they have all of them. */
+async function listEntries(
+  folder: FileSystemDirectoryHandle,
+  /** Logs how long it took under this name. */
+  label?: string,
+): Promise<(FileSystemDirectoryHandle | FileSystemFileHandle)[]> {
+  const start = performance.now();
+  if (label) logStep(`List ${label}: started`);
+  const entries = [];
   for await (const entry of folder.values()) {
-    if (entry.kind !== 'file' || !isRelevantFile(entry.name)) continue;
-    const handle = entry as FileSystemFileHandle;
-    files.push({ path: `${path}/${handle.name}`, open: () => handle.getFile() });
+    entries.push(entry as FileSystemDirectoryHandle | FileSystemFileHandle);
   }
-  return files;
+  if (label) {
+    const duration = Math.round(performance.now() - start);
+    const folders = entries.filter((entry) => entry.kind === 'directory').length;
+    const files = entries.length - folders;
+    logStep(`List ${label}: ${duration} ms, ${folders} folders, ${files} files`);
+  }
+  return entries;
+}
+
+/** Enough to see in the log how the drive behaves. */
+const LOGGED_EVENTS = 5;
+let eventListings = 0;
+
+/** Lists an event folder. */
+async function listFiles(folder: FileSystemDirectoryHandle, path: string): Promise<SourceFile[]> {
+  const label = eventListings++ < LOGGED_EVENTS ? 'an event' : undefined;
+  // Chrome for Android shows a folder it failed to read as an empty one, so that is tried again.
+  let entries = await listEntries(folder, label);
+  if (entries.length === 0) entries = await listEntries(folder, label && `${label} again`);
+  if (entries.length === 0) {
+    throw new DOMException('The browser sees no files in this folder.', 'NotFoundError');
+  }
+  return entries
+    .filter((entry) => entry.kind === 'file')
+    .filter((file) => isRelevantFile(file.name))
+    .map((file) => ({ path: `${path}/${file.name}`, open: () => file.getFile() }));
 }
 
 /** An event folder that was read before. Only opening a video needs the drive. */
@@ -84,73 +114,94 @@ function lazyFolder(folder: FileSystemDirectoryHandle, path: string, depth: numb
     path,
     async read() {
       const files: SourceFile[] = [];
-      for (const source of await findFolders(folder, path, depth)) {
-        files.push(...(await source.read()).files);
+      for await (const sources of findFolders(folder, path, depth)) {
+        for (const source of sources) files.push(...(await source.read()).files);
       }
       return { files };
     },
   };
 }
 
-const count = (found: readonly FolderSource[]) => `${found.length} folders with clips`;
+const isCarFolder = ({ name }: { name: string }) => CAR_FOLDERS.includes(name.toLowerCase());
 
-async function findFolders(
+/** Finds the folders with clips, and returns those of each folder as soon as it is listed. */
+async function* findFolders(
   folder: FileSystemDirectoryHandle,
   path: string,
   depth: number,
-): Promise<FolderSource[]> {
-  const events: FolderSource[] = [];
+): AsyncGenerator<readonly FolderSource[]> {
+  const found: FolderSource[] = [];
   const files: SourceFile[] = [];
   const subfolders: FileSystemDirectoryHandle[] = [];
-  for await (const entry of folder.values()) {
+  // Other names can say something about the user, and do not belong in the log.
+  const label = isCarFolder(folder) ? folder.name : depth === 0 ? 'the chosen folder' : undefined;
+  for (const entry of await listEntries(folder, label)) {
     if (entry.name.startsWith('.')) continue;
     const entryPath = `${path}/${entry.name}`;
-    if (entry.kind === 'directory') {
-      const directory = entry as FileSystemDirectoryHandle;
-      if (isEventFolderName(entry.name)) {
-        const read = async () => ({ files: await listFiles(directory, entryPath) });
-        events.push({ path: entryPath, directory, read });
-      } else {
-        subfolders.push(directory);
-      }
-    } else if (isRelevantFile(entry.name)) {
-      const handle = entry as FileSystemFileHandle;
-      files.push({ path: entryPath, open: () => handle.getFile() });
+    if (entry.kind === 'file') {
+      if (isRelevantFile(entry.name)) files.push({ path: entryPath, open: () => entry.getFile() });
+    } else if (isEventFolderName(entry.name)) {
+      const read = async () => ({ files: await listFiles(entry, entryPath) });
+      found.push({ path: entryPath, directory: entry, read });
+    } else {
+      subfolders.push(entry);
     }
   }
-  const own: FolderSource[] = files.length > 0 ? [{ path, read: async () => ({ files }) }] : [];
-  if (depth === MAX_DEPTH) return [...events, ...own];
+  if (files.length > 0) found.push({ path, read: async () => ({ files }) });
+  if (found.length > 0) yield found;
+  if (depth === MAX_DEPTH) return;
 
   // Next to the folders of the car, a drive can hold anything. That is left for last.
-  const isCarFolder = ({ name }: { name: string }) => CAR_FOLDERS.includes(name.toLowerCase());
   const hasCarFolders = subfolders.some(isCarFolder);
   const later: FolderSource[] = [];
-  const nested: FolderSource[] = [];
   for (const subfolder of subfolders) {
-    const { name } = subfolder;
-    const subpath = `${path}/${name}`;
-    const isRecent = name.toLowerCase() === RECENT_CLIPS;
+    const subpath = `${path}/${subfolder.name}`;
+    const isRecent = subfolder.name.toLowerCase() === RECENT_CLIPS;
     if (isRecent || (hasCarFolders && !isCarFolder(subfolder))) {
       later.push(lazyFolder(subfolder, subpath, depth + 1));
       continue;
     }
-    // One at a time, so that a clip the user opens does not have to wait for all of them.
-    const listing = findFolders(subfolder, subpath, depth + 1);
     try {
-      nested.push(
-        ...(await (isCarFolder(subfolder) ? logged(`List ${name}`, listing, count) : listing)),
-      );
-    } catch {
+      yield* findFolders(subfolder, subpath, depth + 1);
+    } catch (error) {
       // Folders of the operating system refuse access. Those hold no clips.
+      logStep(`A folder could not be listed, ${describeError(error)}`);
     }
   }
-  return [...events, ...own, ...nested, ...later];
+  if (later.length > 0) yield later;
+}
+
+export interface FolderSearch {
+  /** Folders that can hold clips, in the order they are found. */
+  found: AsyncIterable<readonly FolderSource[]>;
+  /** Finds an event folder by its path. Waits for the search if it is not known yet. */
+  findDirectory(path: string): Promise<FileSystemDirectoryHandle>;
 }
 
 /**
- * Finds all folders that can hold clips. Event folders are recognised by their name and not opened
- * yet, which makes this fast even with hundreds of events.
+ * Searches a folder for clips. Event folders are recognised by their name and not opened yet. The
+ * search only continues when more is asked for, because browsers handle one listing at a time.
  */
-export function foldersFromDirectory(root: FileSystemDirectoryHandle): Promise<FolderSource[]> {
-  return logged('List the chosen folder', findFolders(root, root.name, 0), count);
+export function searchDirectory(root: FileSystemDirectoryHandle): FolderSearch {
+  const directories = new Map<string, FileSystemDirectoryHandle>();
+  const { promise: finished, resolve: finish } = Promise.withResolvers<void>();
+  async function* search() {
+    try {
+      for await (const sources of findFolders(root, root.name, 0)) {
+        for (const { path, directory } of sources) if (directory) directories.set(path, directory);
+        yield sources;
+      }
+    } finally {
+      finish();
+    }
+  }
+  return {
+    found: search(),
+    async findDirectory(path) {
+      if (!directories.has(path)) await finished;
+      const directory = directories.get(path);
+      if (!directory) throw new DOMException('The folder is gone.', 'NotFoundError');
+      return directory;
+    },
+  };
 }

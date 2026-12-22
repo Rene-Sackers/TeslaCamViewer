@@ -42,6 +42,7 @@ function UnlockedClip(props: UnlockedClipProps) {
       </div>
     );
   }
+  if (props.clip.problem) return <UnreadableNotice reason={props.clip.problem} />;
   return <CompleteClip {...props} />;
 }
 
@@ -54,16 +55,20 @@ function CompleteClip(props: UnlockedClipProps) {
     case 'locked':
       return <LockedNotice />;
     case 'unreadable':
-      return (
-        <Notice icon={TriangleAlert} title="This clip cannot be read" action={<CopyReportButton />}>
-          The files are damaged or no longer available. This can happen when the drive is unplugged
-          while the car is still recording.
-          {state.reason && ` The browser says: ${state.reason}`}
-        </Notice>
-      );
+      return <UnreadableNotice reason={state.reason} />;
     case 'ready':
       return <ClipPlayer {...props} timeline={state.timeline} />;
   }
+}
+
+function UnreadableNotice({ reason }: { reason?: string }) {
+  return (
+    <Notice icon={TriangleAlert} title="This clip cannot be read" action={<CopyReportButton />}>
+      The files are damaged or no longer available. This can happen when the drive is unplugged
+      while the car is still recording.
+      {reason && ` The browser says: ${reason}`}
+    </Notice>
+  );
 }
 
 function LockedNotice() {

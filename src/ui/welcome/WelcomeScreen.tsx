@@ -8,6 +8,8 @@ import styles from './WelcomeScreen.module.css';
 interface WelcomeScreenProps {
   /** True until the first clips of a folder have been found. */
   isLoading: boolean;
+  /** Offers technical details, for when a folder did not open. */
+  hasFailed: boolean;
   recentFolders: readonly RecentFolder[];
   onOpenRecent(folder: RecentFolder): void;
   onChooseFolder(): void;
@@ -18,6 +20,7 @@ interface WelcomeScreenProps {
 /** First screen: explains the app and asks for the folder. */
 export function WelcomeScreen({
   isLoading,
+  hasFailed,
   recentFolders,
   onOpenRecent,
   onChooseFolder,
@@ -59,6 +62,8 @@ export function WelcomeScreen({
           </button>
         )}
       </div>
+
+      {hasFailed && <CopyReportButton />}
 
       <p className={styles.privacy}>
         <ShieldCheck aria-hidden size={20} />

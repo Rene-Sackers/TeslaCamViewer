@@ -19,7 +19,7 @@ import {
   type FoundFolders,
   type Progress,
 } from './loadLibrary.ts';
-import { foldersFromDirectory, foldersFromFileList, rememberedFolder } from './sources.ts';
+import { foldersFromFileList, rememberedFolder, searchDirectory } from './sources.ts';
 
 /** A folder the browser gave lasting access to. */
 interface OpenFolder {
@@ -106,14 +106,14 @@ function withClips(
 
 /** Finds out which files belong to clips that have not been read yet. */
 async function completeClips(clips: readonly Clip[]) {
-  const complete = clips.filter((clip) => !isPending(clip));
-  let unreadable = 0;
+  const complete = clips.filter((clip) => !isPending(clip) && !clip.problem);
+  const unreadable = clips.filter((clip) => clip.problem);
   await forEachLimited(clips.filter(isPending), PARALLEL_FOLDERS, async (clip) => {
     try {
       const details = await clip.readDetails!();
       if (details) complete.push(details);
     } catch {
-      unreadable++;
+      unreadable.push(clip);
     }
   });
   return { complete, unreadable };
@@ -209,16 +209,11 @@ export function useLibrary(): Library {
         const cache: FolderCache = isRefresh
           ? new Map()
           : await logged('Load what is remembered', loadCache(id), ({ size }) => `${size} folders`);
-        const present = foldersFromDirectory(handle);
-        const findFolder = async (path: string) => {
-          const directory = (await present).find((source) => source.path === path)?.directory;
-          if (!directory) throw new DOMException('The folder is gone.', 'NotFoundError');
-          return directory;
-        };
+        const { found, findDirectory } = searchDirectory(handle);
         const remembered = Array.from(cache, ([path, known]) =>
-          rememberedFolder(path, known, findFolder),
+          rememberedFolder(path, known, findDirectory),
         );
-        return { remembered, present, folder: { id, handle, cache } };
+        return { remembered, present: found, folder: { id, handle, cache } };
       }, isRefresh),
     [load],
   );
@@ -243,7 +238,14 @@ export function useLibrary(): Library {
 
   const openFiles = useCallback(
     (files: Iterable<File>) =>
-      load(async () => ({ remembered: [], present: Promise.resolve(foldersFromFileList(files)) })),
+      load(async () => {
+        async function* present() {
+          const folders = foldersFromFileList(files);
+          logStep(`The other file picker gave ${folders.length} folders with clips`);
+          yield folders;
+        }
+        return { remembered: [], present: present() };
+      }),
     [load],
   );
 
@@ -263,8 +265,8 @@ export function useLibrary(): Library {
     await saveCache(folder.id, folder.cache);
 
     const failed = await deleteClips(folder.handle, complete);
-    const restored = complete.filter((clip) => failed.has(clip.id));
-    const failedCount = failed.size + unreadable;
+    const restored = [...complete.filter((clip) => failed.has(clip.id)), ...unreadable];
+    const failedCount = restored.length;
     setState(
       withClips(folder, (current) => {
         // A refresh in the meantime can have found clips that were still being deleted.

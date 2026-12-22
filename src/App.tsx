@@ -38,6 +38,7 @@ export function App() {
       ) : (
         <WelcomeScreen
           isLoading={state.status === 'loading'}
+          hasFailed={notice !== undefined}
           recentFolders={library.recentFolders}
           onOpenRecent={(folder) => void library.openRecent(folder)}
           onChooseFolder={chooseFolder}

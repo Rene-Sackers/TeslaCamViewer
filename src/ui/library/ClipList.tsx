@@ -10,7 +10,7 @@ import {
   type Ref,
 } from 'react';
 import { categorize, describeClip } from '../../domain/categories.ts';
-import { estimateDuration, isPending, type Clip } from '../../domain/clip.ts';
+import { estimateDuration, type Clip } from '../../domain/clip.ts';
 import { dayKey, formatDay, formatDuration, formatTime } from '../../domain/wallTime.ts';
 import { useLongPress } from '../common/useLongPress.ts';
 import { CATEGORY_ICONS, TYPE_ICONS } from './categoryIcons.ts';
@@ -204,7 +204,7 @@ function ClipRow({ clip, isLocked, isSelected, isMarked, onClick, onLongPress }:
         </span>
         <span className={styles.meta}>
           {formatTime(clip.time)}
-          {!isPending(clip) && ` · ${formatDuration(estimateDuration(clip))}`}
+          {clip.segments.length > 0 && ` · ${formatDuration(estimateDuration(clip))}`}
           {place && ` · ${place}`}
         </span>
       </span>

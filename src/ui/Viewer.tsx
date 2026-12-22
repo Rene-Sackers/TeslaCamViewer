@@ -90,7 +90,13 @@ export function Viewer({
 
   return (
     <div className={styles.viewer} data-wide={!showSidebar || undefined}>
-      <main className={styles.main}>
+      {/* New clips can come in while watching, and must not replace the one on screen. */}
+      <main
+        className={styles.main}
+        onPointerDownCapture={() => {
+          if (!opened) setOpened(selected);
+        }}
+      >
         {selected && (
           <ClipView
             key={selected.id}
