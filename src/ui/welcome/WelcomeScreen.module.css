@@ -20,6 +20,10 @@
   color: var(--color-text-muted);
 }
 
+.progress {
+  width: min(280px, 100%);
+}
+
 .recent {
   width: min(360px, 100%);
   margin-top: var(--space-4);

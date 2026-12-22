@@ -24,6 +24,14 @@
   font-size: var(--font-small);
 }
 
+/* Lies on the bottom border, so that the list does not move when it disappears. */
+.progress {
+  position: absolute;
+  right: 0;
+  bottom: -3px;
+  left: 0;
+}
+
 .select {
   min-height: 36px;
   padding: 0 var(--space-3);

@@ -1,5 +1,6 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useLibrary } from './library/useLibrary.ts';
+import { FolderInput } from './ui/common/FolderInput.tsx';
 import { Toast, ToastArea } from './ui/common/Toast.tsx';
 import { UpdateNotice } from './ui/update/UpdateNotice.tsx';
 import { Viewer } from './ui/Viewer.tsx';
@@ -10,7 +11,12 @@ export function App() {
   const { state, notice, dismissNotice, pickFolder, openFiles } = library;
 
   const input = useRef<HTMLInputElement>(null);
-  const chooseWithInput = () => input.current?.click();
+  /** The browser lists all files before it hands them over, which takes a while on phones. */
+  const [isBrowserListing, setBrowserListing] = useState(false);
+  const chooseWithInput = () => {
+    setBrowserListing(true);
+    input.current?.click();
+  };
   const chooseFolder = () => (pickFolder ? void pickFolder() : chooseWithInput());
 
   return (
@@ -19,7 +25,8 @@ export function App() {
         <Viewer
           clips={state.clips}
           locked={state.locked}
-          folder={state.folder}
+          progress={state.progress}
+          folderId={state.folder?.id}
           recentFolders={library.recentFolders}
           onOpenRecent={(folder) => void library.openRecent(folder)}
           onChooseFolder={chooseFolder}
@@ -29,27 +36,27 @@ export function App() {
         />
       ) : (
         <WelcomeScreen
-          loadingMessage={state.status === 'loading' ? state.message : undefined}
+          isLoading={state.status === 'loading'}
           recentFolders={library.recentFolders}
           onOpenRecent={(folder) => void library.openRecent(folder)}
           onChooseFolder={chooseFolder}
           onChooseWithInput={pickFolder && chooseWithInput}
         />
       )}
-      <input
+      <FolderInput
         ref={input}
-        type="file"
-        hidden
-        multiple
-        webkitdirectory=""
-        onChange={({ target }) => {
-          const files = [...(target.files ?? [])];
-          // Without this, choosing the same folder again would go unnoticed.
-          target.value = '';
+        onCancel={() => setBrowserListing(false)}
+        onChoose={(files) => {
+          setBrowserListing(false);
           if (files.length > 0) void openFiles(files);
         }}
       />
       <ToastArea>
+        {isBrowserListing && (
+          <Toast actionLabel="OK" onAction={() => setBrowserListing(false)}>
+            The browser is listing the files. This can take a while for large folders.
+          </Toast>
+        )}
         {notice && (
           <Toast actionLabel="OK" onAction={dismissNotice}>
             {notice}

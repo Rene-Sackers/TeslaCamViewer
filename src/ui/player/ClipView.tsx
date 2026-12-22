@@ -36,6 +36,9 @@ function UnlockedClip(props: Omit<ClipViewProps, 'isLocked'>) {
   switch (state.status) {
     case 'loading':
       return <div className={styles.notice} />;
+    // The list of locked clips is only complete some time after the folder was opened.
+    case 'locked':
+      return <LockedNotice />;
     case 'unreadable':
       return (
         <Notice icon={TriangleAlert} title="This clip cannot be read">

@@ -1,11 +1,12 @@
 import { FolderOpen, ShieldCheck } from 'lucide-react';
 import type { RecentFolder } from '../../library/folderStore.ts';
+import { ProgressBar } from '../common/ProgressBar.tsx';
 import { RecentFolderList } from '../library/RecentFolderList.tsx';
 import styles from './WelcomeScreen.module.css';
 
 interface WelcomeScreenProps {
-  /** Set while a folder is being read. */
-  loadingMessage?: string;
+  /** True until the first clips of a folder have been found. */
+  isLoading: boolean;
   recentFolders: readonly RecentFolder[];
   onOpenRecent(folder: RecentFolder): void;
   onChooseFolder(): void;
@@ -15,16 +16,19 @@ interface WelcomeScreenProps {
 
 /** First screen: explains the app and asks for the folder. */
 export function WelcomeScreen({
-  loadingMessage,
+  isLoading,
   recentFolders,
   onOpenRecent,
   onChooseFolder,
   onChooseWithInput,
 }: WelcomeScreenProps) {
-  if (loadingMessage !== undefined) {
+  if (isLoading) {
     return (
       <main className={styles.screen}>
-        <p role="status">{loadingMessage}</p>
+        <p role="status">Looking for clips…</p>
+        <div className={styles.progress}>
+          <ProgressBar label="Looking for clips" />
+        </div>
       </main>
     );
   }

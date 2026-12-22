@@ -3,6 +3,7 @@ import { filterClips } from '../domain/categories.ts';
 import type { Clip } from '../domain/clip.ts';
 import { dayKey } from '../domain/wallTime.ts';
 import type { RecentFolder } from '../library/folderStore.ts';
+import type { Progress } from '../library/loadLibrary.ts';
 import { useSettings } from '../settings.ts';
 import type { ClipListHandle } from './library/ClipList.tsx';
 import { DeleteAccessDialog } from './library/DeleteAccessDialog.tsx';
@@ -15,7 +16,10 @@ import styles from './Viewer.module.css';
 interface ViewerProps {
   clips: readonly Clip[];
   locked: ReadonlySet<string>;
-  folder?: FileSystemDirectoryHandle;
+  /** Set while there are more clips to come. */
+  progress?: Progress;
+  /** Undefined for folders that cannot be reopened. */
+  folderId?: string;
   recentFolders: readonly RecentFolder[];
   onOpenRecent(folder: RecentFolder): void;
   onChooseFolder(): void;
@@ -30,7 +34,8 @@ interface ViewerProps {
 export function Viewer({
   clips,
   locked,
-  folder,
+  progress,
+  folderId,
   recentFolders,
   onOpenRecent,
   onChooseFolder,
@@ -54,7 +59,7 @@ export function Viewer({
   const selected =
     clips.find((clip) => clip.id === opened?.id) ??
     visibleClips.find((clip) => opened && clip.time <= opened.time) ??
-    visibleClips.at(-1);
+    (opened ? visibleClips.at(-1) : visibleClips[0]);
 
   const open = (clip: Clip) => {
     setOpened(clip);
@@ -105,11 +110,12 @@ export function Viewer({
           onDelete={setToDelete}
           hiddenCategories={settings.hiddenCategories}
           onHiddenCategoriesChange={(hiddenCategories) => changeSettings({ hiddenCategories })}
+          progress={progress}
           onRefresh={onRefresh}
           folderMenu={
             <FolderMenu
               recentFolders={recentFolders}
-              current={folder}
+              currentId={folderId}
               onOpenRecent={onOpenRecent}
               onChooseFolder={onChooseFolder}
             />

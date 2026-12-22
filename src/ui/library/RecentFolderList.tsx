@@ -6,19 +6,18 @@ import styles from './RecentFolderList.module.css';
 interface RecentFolderListProps {
   folders: readonly RecentFolder[];
   /** The folder that is open now, which cannot be chosen again. */
-  current?: FileSystemDirectoryHandle;
+  currentId?: string;
   onOpen(folder: RecentFolder): void;
 }
 
-export function RecentFolderList({ folders, current, onOpen }: RecentFolderListProps) {
+export function RecentFolderList({ folders, currentId, onOpen }: RecentFolderListProps) {
   return (
     <ul className={styles.list} aria-label="Recent folders">
-      {folders.map((folder, index) => {
-        const isCurrent = folder.handle === current;
+      {folders.map((folder) => {
+        const isCurrent = folder.id === currentId;
         const Icon = isCurrent ? Check : Folder;
         return (
-          // Folders often share a name and have no id of their own.
-          <li key={index}>
+          <li key={folder.id}>
             <button type="button" disabled={isCurrent} onClick={() => onOpen(folder)}>
               <Icon aria-hidden size={20} />
               <span>

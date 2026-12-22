@@ -1,21 +1,37 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Clip, SourceFile } from '../domain/clip.ts';
+import type { Clip } from '../domain/clip.ts';
 import { deleteClips } from './deleteClips.ts';
-import { recallFolders, rememberFolder, type RecentFolder } from './folderStore.ts';
-import { findLockedClips, loadClips } from './loadLibrary.ts';
-import { sourcesFromDirectory, sourcesFromFileList } from './sources.ts';
+import {
+  identifyFolder,
+  loadCache,
+  recallFolders,
+  rememberFolder,
+  saveCache,
+  type FolderCache,
+  type RecentFolder,
+} from './folderStore.ts';
+import { findLockedClips, loadClips, type Progress } from './loadLibrary.ts';
+import { foldersFromDirectory, foldersFromFileList, type FolderSource } from './sources.ts';
+
+/** A folder the browser gave lasting access to. */
+interface OpenFolder {
+  id: string;
+  handle: FileSystemDirectoryHandle;
+  cache: FolderCache;
+}
 
 interface ReadyState {
   status: 'ready';
   clips: readonly Clip[];
   locked: ReadonlySet<string>;
+  /** Set while there are more clips to come. */
+  progress?: Progress;
   /** Undefined if the browser only gave one-time access to the files. */
-  folder?: FileSystemDirectoryHandle;
+  folder?: OpenFolder;
 }
 
 interface LoadingState {
   status: 'loading';
-  message: string;
   /** Shown again if loading fails. */
   previous?: ReadyState;
 }
@@ -33,39 +49,46 @@ export interface Library {
   /** Opens the folder picker. Undefined in browsers that only support a file input. */
   pickFolder?: () => Promise<void>;
   openFiles(files: Iterable<File>): Promise<void>;
-  /** Reads the current folder again. Undefined if the browser only gave one-time access. */
+  /** Reads everything in the folder again. Undefined if the browser only gave one-time access. */
   refresh?: () => Promise<void>;
   /** Permanently deletes clips. Undefined if the browser only gave one-time access. */
   deleteClips?: (clips: readonly Clip[]) => Promise<void>;
 }
-
-type ListFiles = (onProgress: (fileCount: number) => void) => Promise<SourceFile[]>;
 
 const NO_CLIPS =
   'No dashcam clips found in this folder. Choose the TeslaCam folder, or the drive it is on.';
 const UNREADABLE = 'This folder could not be read. Is it still there?';
 const NO_WRITE_ACCESS = 'Nothing was deleted, because the browser has no permission to do so.';
 
+/** What was found so far is saved this often, for when the user leaves before the end. */
+const SAVE_INTERVAL_MS = 5000;
+
 function isCancelled(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError';
 }
 
 function startLoading(state: LibraryState): LoadingState {
-  const previous = state.status === 'loading' ? state.previous : state;
-  return {
-    status: 'loading',
-    message: 'Looking for clips…',
-    previous: previous?.status === 'ready' ? previous : undefined,
-  };
+  if (state.status === 'loading') return state;
+  if (state.status === 'empty') return { status: 'loading' };
+  return { status: 'loading', previous: { ...state, progress: undefined } };
+}
+
+function stopLoading(state: LibraryState): LibraryState {
+  if (state.status === 'ready') return { ...state, progress: undefined };
+  return (state.status === 'loading' && state.previous) || { status: 'empty' };
+}
+
+function newestFirst(clips: readonly Clip[]): Clip[] {
+  return clips.toSorted((a, b) => b.time - a.time);
 }
 
 /** Changes the clips of a folder, unless another folder has been opened in the meantime. */
 function withClips(
-  folder: FileSystemDirectoryHandle,
+  folder: OpenFolder,
   change: (clips: readonly Clip[]) => readonly Clip[],
 ): (state: LibraryState) => LibraryState {
   return (state) =>
-    state.status === 'ready' && state.folder === folder
+    state.status === 'ready' && state.folder?.id === folder.id
       ? { ...state, clips: change(state.clips) }
       : state;
 }
@@ -81,8 +104,12 @@ export function useLibrary(): Library {
     return () => activeLoad.current?.abort();
   }, []);
 
+  /** `find` runs after the screen shows that something is happening. */
   const load = useCallback(
-    async (listFiles: ListFiles, folder?: FileSystemDirectoryHandle, isRefresh = false) => {
+    async (
+      find: () => Promise<{ sources: FolderSource[]; folder?: OpenFolder }>,
+      isRefresh = false,
+    ) => {
       activeLoad.current?.abort();
       const loading = new AbortController();
       activeLoad.current = loading;
@@ -92,47 +119,77 @@ export function useLibrary(): Library {
       const update = (change: (state: LibraryState) => LibraryState) => {
         if (!signal.aborted) setState(change);
       };
-      const showProgress = (message: string) =>
-        update((current) => (current.status === 'loading' ? { ...current, message } : current));
-      const giveUp = (reason: string) => {
-        if (signal.aborted) return;
-        setNotice(reason);
-        setState(
-          (current) => (current.status === 'loading' && current.previous) || { status: 'empty' },
-        );
-      };
 
       setNotice(undefined);
       update(startLoading);
       try {
-        const sources = await listFiles((count) =>
-          showProgress(`Looking for clips: ${count} files`),
-        );
-        const clips = await loadClips(sources, (done, total) =>
-          showProgress(`Reading events: ${done} of ${total}`),
+        const { sources, folder } = await find();
+        const cache = folder?.cache ?? new Map();
+        const save = async () => folder && saveCache(folder.id, cache);
+        const clips: Clip[] = [];
+        let lastSave = performance.now();
+
+        await loadClips(
+          sources,
+          cache,
+          (found, progress) => {
+            clips.push(...found);
+            if (clips.length === 0) return;
+            // Clips are added to those on screen, because some may have been deleted by now.
+            update((current) =>
+              current.status === 'ready'
+                ? { ...current, clips: newestFirst([...current.clips, ...found]), progress }
+                : {
+                    status: 'ready',
+                    clips: newestFirst(found),
+                    locked: new Set(),
+                    progress,
+                    folder,
+                  },
+            );
+            if (performance.now() - lastSave > SAVE_INTERVAL_MS) {
+              lastSave = performance.now();
+              void save();
+            }
+          },
+          signal,
         );
         if (signal.aborted) return;
-        if (clips.length === 0 && !isRefresh) {
-          giveUp(NO_CLIPS);
+        if (clips.length === 0) {
+          if (isRefresh) update(() => ({ status: 'ready', clips, locked: new Set(), folder }));
+          else {
+            setNotice(NO_CLIPS);
+            update(stopLoading);
+          }
           return;
         }
-        update(() => ({ status: 'ready', clips, locked: new Set(), folder }));
+        update(stopLoading);
+        await save();
 
-        const locked = await findLockedClips(clips, signal);
-        if (locked.size > 0) {
-          update((current) => (current.status === 'ready' ? { ...current, locked } : current));
-        }
+        const locked = await findLockedClips(newestFirst(clips), cache, signal);
+        update((current) => (current.status === 'ready' ? { ...current, locked } : current));
+        await save();
       } catch (error) {
         console.error(error);
-        giveUp(UNREADABLE);
+        if (signal.aborted) return;
+        setNotice(UNREADABLE);
+        update(stopLoading);
       }
     },
     [],
   );
 
   const openDirectory = useCallback(
-    (folder: FileSystemDirectoryHandle, isRefresh?: boolean) =>
-      load((onProgress) => sourcesFromDirectory(folder, onProgress), folder, isRefresh),
+    (handle: FileSystemDirectoryHandle, isRefresh = false) =>
+      load(async () => {
+        const id = await identifyFolder(handle);
+        const cache: FolderCache = isRefresh ? new Map() : await loadCache(id);
+        const sources = await foldersFromDirectory(handle, cache);
+        // Forgets folders that are no longer there.
+        const paths = new Set(sources.map((source) => source.path));
+        for (const path of cache.keys()) if (!paths.has(path)) cache.delete(path);
+        return { sources, folder: { id, handle, cache } };
+      }, isRefresh),
     [load],
   );
 
@@ -155,45 +212,48 @@ export function useLibrary(): Library {
   );
 
   const openFiles = useCallback(
-    (files: Iterable<File>) => load(async () => sourcesFromFileList(files)),
+    (files: Iterable<File>) => load(async () => ({ sources: foldersFromFileList(files) })),
     [load],
   );
 
-  const deleteFrom = useCallback(
-    async (folder: FileSystemDirectoryHandle, clips: readonly Clip[]) => {
-      if ((await folder.requestPermission({ mode: 'readwrite' })) !== 'granted') {
-        setNotice(NO_WRITE_ACCESS);
-        return;
-      }
-      // Taking them off the screen first makes the player let go of the files.
-      const ids = new Set(clips.map((clip) => clip.id));
-      setState(withClips(folder, (current) => current.filter((clip) => !ids.has(clip.id))));
-      setNotice(clips.length === 1 ? 'Deleting the clip…' : `Deleting ${clips.length} clips…`);
+  const deleteFrom = useCallback(async (folder: OpenFolder, clips: readonly Clip[]) => {
+    if ((await folder.handle.requestPermission({ mode: 'readwrite' })) !== 'granted') {
+      setNotice(NO_WRITE_ACCESS);
+      return;
+    }
+    // Taking them off the screen first makes the player let go of the files.
+    const ids = new Set(clips.map((clip) => clip.id));
+    setState(withClips(folder, (current) => current.filter((clip) => !ids.has(clip.id))));
+    setNotice(clips.length === 1 ? 'Deleting the clip…' : `Deleting ${clips.length} clips…`);
 
-      const failed = await deleteClips(folder, clips);
-      const restored = clips.filter((clip) => failed.has(clip.id));
-      setState(
-        withClips(folder, (current) => {
-          // A refresh in the meantime can have found clips that were still being deleted.
-          const others = current.filter((clip) => !ids.has(clip.id));
-          return [...others, ...restored].toSorted((a, b) => b.time - a.time);
-        }),
-      );
-      setNotice(
-        failed.size === 0
-          ? undefined
-          : `${failed.size} of ${clips.length} could not be deleted. Is the drive read-only or unplugged?`,
-      );
-    },
-    [],
-  );
+    // The folder can stay behind with other files, or with some of its videos.
+    for (const id of ids) folder.cache.delete(id);
+    await saveCache(folder.id, folder.cache);
 
-  const { clips, folder } = state.status === 'ready' ? state : {};
+    const failed = await deleteClips(folder.handle, clips);
+    const restored = clips.filter((clip) => failed.has(clip.id));
+    setState(
+      withClips(folder, (current) => {
+        // A refresh in the meantime can have found clips that were still being deleted.
+        const others = current.filter((clip) => !ids.has(clip.id));
+        return newestFirst([...others, ...restored]);
+      }),
+    );
+    setNotice(
+      failed.size === 0
+        ? undefined
+        : `${failed.size} of ${clips.length} could not be deleted. Is the drive read-only or unplugged?`,
+    );
+  }, []);
+
+  const { clips, folder, progress } = state.status === 'ready' ? state : {};
+  const isComplete = progress === undefined;
   useEffect(() => {
-    if (!folder || !clips) return;
-    const summary = { handle: folder, clipCount: clips.length, newestClip: clips[0]?.time };
+    if (!folder || !clips || !isComplete) return;
+    const { id, handle } = folder;
+    const summary = { id, handle, clipCount: clips.length, newestClip: clips[0]?.time };
     void rememberFolder(summary).then(setRecentFolders);
-  }, [folder, clips]);
+  }, [folder, clips, isComplete]);
 
   return {
     state,
@@ -203,7 +263,7 @@ export function useLibrary(): Library {
     openRecent,
     pickFolder: 'showDirectoryPicker' in window ? pickFolder : undefined,
     openFiles,
-    refresh: folder && (() => openDirectory(folder, true)),
+    refresh: folder && (() => openDirectory(folder.handle, true)),
     deleteClips: folder && ((unwanted) => deleteFrom(folder, unwanted)),
   };
 }

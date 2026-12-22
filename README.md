@@ -29,6 +29,9 @@ to the files once, so there you choose the folder on every visit and cannot dele
 
 To delete several clips, press _Select_ above the list, or press and hold a clip.
 
+The first time, the app reads the whole folder, newest clips first. After that it only reads what is
+new. If you changed files inside an event folder yourself, press _Read the folder again_.
+
 Deleted clips do not go to the recycle bin. Files in an event folder that the app does not know are
 left alone.
 
@@ -48,7 +51,8 @@ left alone.
 
 ## Privacy
 
-The app reads the files directly from your device. It only asks for permission to change the folder
+The app reads the files directly from your device. Chrome and Edge keep a list of the clips in browser
+storage, including the place names in them, to open the folder faster next time. It only asks for permission to change the folder
 when you delete a clip. The published build also has a content security
 policy that blocks requests to other servers. "Open in maps" is a normal link: following it shows the
 location of the event to OpenStreetMap.

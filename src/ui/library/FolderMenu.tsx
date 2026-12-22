@@ -8,7 +8,7 @@ import { RecentFolderList } from './RecentFolderList.tsx';
 
 interface FolderMenuProps {
   recentFolders: readonly RecentFolder[];
-  current?: FileSystemDirectoryHandle;
+  currentId?: string;
   onOpenRecent(folder: RecentFolder): void;
   onChooseFolder(): void;
 }
@@ -16,7 +16,7 @@ interface FolderMenuProps {
 /** Switches to another folder. The current one stays open until another has been chosen. */
 export function FolderMenu({
   recentFolders,
-  current,
+  currentId,
   onOpenRecent,
   onChooseFolder,
 }: FolderMenuProps) {
@@ -38,7 +38,7 @@ export function FolderMenu({
       <Popover ref={popover} id={popoverId} label="Open another folder">
         <RecentFolderList
           folders={recentFolders}
-          current={current}
+          currentId={currentId}
           onOpen={(folder) => closeAnd(() => onOpenRecent(folder))}
         />
         <button type="button" className={styles.choose} onClick={() => closeAnd(onChooseFolder)}>

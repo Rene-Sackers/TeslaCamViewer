@@ -1,0 +1,44 @@
+.bar {
+  display: block;
+  width: 100%;
+  height: 4px;
+  border: 0;
+  border-radius: var(--radius-round);
+  appearance: none;
+  background: var(--color-border);
+  overflow: hidden;
+}
+
+.bar::-webkit-progress-bar {
+  background: transparent;
+}
+
+.bar::-webkit-progress-value {
+  background: var(--color-accent);
+  transition: width 200ms;
+}
+
+.bar::-moz-progress-bar {
+  background: var(--color-accent);
+}
+
+/* The amount of work is not known yet: a light runs from left to right. */
+.bar:indeterminate {
+  background: linear-gradient(90deg, transparent, var(--color-accent), transparent) 0 0 / 40% 100%
+    no-repeat var(--color-border);
+  animation: run 1.2s linear infinite;
+}
+
+.bar:indeterminate::-moz-progress-bar {
+  background: transparent;
+}
+
+@keyframes run {
+  from {
+    background-position-x: -70%;
+  }
+
+  to {
+    background-position-x: 170%;
+  }
+}

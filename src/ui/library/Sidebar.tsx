@@ -3,7 +3,9 @@ import { useMemo, useState, type ReactNode, type Ref } from 'react';
 import { categorize, type CategoryId, type HiddenCategories } from '../../domain/categories.ts';
 import type { Clip } from '../../domain/clip.ts';
 import { dayKey } from '../../domain/wallTime.ts';
+import type { Progress } from '../../library/loadLibrary.ts';
 import { IconButton } from '../common/IconButton.tsx';
+import { ProgressBar } from '../common/ProgressBar.tsx';
 import { Calendar } from './Calendar.tsx';
 import { CalendarMenu } from './CalendarMenu.tsx';
 import { ClipList, type ClipListHandle } from './ClipList.tsx';
@@ -28,6 +30,8 @@ interface SidebarProps {
   onDelete(clips: readonly Clip[]): void;
   hiddenCategories: HiddenCategories;
   onHiddenCategoriesChange(hidden: HiddenCategories): void;
+  /** Set while there are more clips to come. */
+  progress?: Progress;
   onRefresh?: () => void;
   folderMenu: ReactNode;
 }
@@ -55,6 +59,7 @@ export function Sidebar({
   onDelete,
   hiddenCategories,
   onHiddenCategoriesChange,
+  progress,
   onRefresh,
   folderMenu,
 }: SidebarProps) {
@@ -93,7 +98,9 @@ export function Sidebar({
               {clips.length === 1 ? '1 clip' : `${clips.length} clips`}
             </span>
             <CalendarMenu {...calendar} className={styles.calendarButton} />
-            {onRefresh && <IconButton icon={RefreshCw} label="Refresh" onClick={onRefresh} />}
+            {onRefresh && (
+              <IconButton icon={RefreshCw} label="Read the folder again" onClick={onRefresh} />
+            )}
             {folderMenu}
             {visibleClips.length > 0 && (
               <button type="button" className={styles.select} onClick={() => onStartMarking()}>
@@ -106,6 +113,11 @@ export function Sidebar({
               onChange={onHiddenCategoriesChange}
             />
           </>
+        )}
+        {progress && (
+          <div className={styles.progress}>
+            <ProgressBar label="Reading the folder" progress={progress} />
+          </div>
         )}
       </div>
       {visibleClips.length > 0 ? (

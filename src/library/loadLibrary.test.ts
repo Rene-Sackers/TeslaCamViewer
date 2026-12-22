@@ -1,0 +1,130 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { Clip } from '../domain/clip.ts';
+import { fakeSegment } from '../domain/testing.ts';
+import type { FolderCache } from './folderStore.ts';
+import { loadClips, type Progress } from './loadLibrary.ts';
+import { foldersFromDirectory, type FolderSource } from './sources.ts';
+
+interface FakeFolder {
+  [name: string]: FakeFolder | string;
+}
+
+/** Folder on disk that records which folders were listed and which files were opened. */
+function fakeDirectory(name: string, entries: FakeFolder, reads: string[], path = name) {
+  const file = (child: string) => ({
+    kind: 'file',
+    name: child,
+    async getFile() {
+      reads.push(`${path}/${child}`);
+      return new File([entries[child] as string], child);
+    },
+  });
+  return {
+    kind: 'directory',
+    name,
+    async *values() {
+      reads.push(path);
+      for (const [child, content] of Object.entries(entries)) {
+        if (typeof content === 'string') yield file(child);
+        else yield fakeDirectory(child, content, reads, `${path}/${child}`);
+      }
+    },
+    getFileHandle: async (child: string) => file(child),
+  } as unknown as FileSystemDirectoryHandle;
+}
+
+const event = (city: string) => JSON.stringify({ city, reason: 'user_interaction_honk' });
+const drive = (): FakeFolder => ({
+  RecentClips: { '2026-01-03_10-00-00-front.mp4': '' },
+  SavedClips: {
+    '2026-01-01_10-05-00': { '2026-01-01_10-04-00-front.mp4': '', 'event.json': event('Old') },
+    '2026-01-02_10-05-00': { '2026-01-02_10-04-00-front.mp4': '', 'event.json': event('New') },
+  },
+});
+
+async function load(sources: readonly FolderSource[], cache: FolderCache) {
+  const clips: Clip[] = [];
+  let progress: Progress | undefined;
+  const report = (found: readonly Clip[], latest: Progress) => {
+    clips.push(...found);
+    progress = latest;
+  };
+  await loadClips(sources, cache, report, new AbortController().signal);
+  // Folders are read in parallel, so the exact order is up to chance.
+  return { clips: clips.toSorted((a, b) => b.time - a.time), progress };
+}
+
+async function open(entries: FakeFolder, cache: FolderCache) {
+  const reads: string[] = [];
+  const sources = await foldersFromDirectory(fakeDirectory('TeslaCam', entries, reads), cache);
+  return { ...(await load(sources, cache)), reads };
+}
+
+describe('loading a folder', () => {
+  it('finds the clips of all folders', async () => {
+    const { clips, progress } = await open(drive(), new Map());
+    expect(clips.map((clip) => clip.event?.city ?? clip.type)).toEqual(['recent', 'New', 'Old']);
+    expect(progress).toEqual({ done: 3, total: 3 });
+  });
+
+  it('does not read known event folders again', async () => {
+    const cache: FolderCache = new Map();
+    const first = await open(drive(), cache);
+    const second = await open(drive(), cache);
+    expect(second.reads).toEqual(['TeslaCam', 'TeslaCam/RecentClips', 'TeslaCam/SavedClips']);
+    expect(second.clips.map((clip) => clip.event)).toEqual(first.clips.map((clip) => clip.event));
+  });
+
+  it('opens the videos of a known event folder', async () => {
+    const cache: FolderCache = new Map();
+    await open(drive(), cache);
+    const { clips } = await open(drive(), cache);
+    const video = clips[1]!.segments[0]!.cameras.get('front')!;
+    expect((await video.open()).name).toBe('2026-01-02_10-04-00-front.mp4');
+  });
+
+  it('finds new event folders next to known ones', async () => {
+    const cache: FolderCache = new Map();
+    await open(drive(), cache);
+    const entries = drive();
+    (entries.SavedClips as FakeFolder)['2026-01-04_10-05-00'] = {
+      '2026-01-04_10-04-00-front.mp4': '',
+    };
+    const { clips, reads } = await open(entries, cache);
+    expect(clips).toHaveLength(4);
+    expect(reads).toContain('TeslaCam/SavedClips/2026-01-04_10-05-00');
+  });
+
+  it('reports every clip once when folders finish at different times', async () => {
+    vi.useFakeTimers();
+    const sources = Array.from({ length: 60 }, (_, index): FolderSource => {
+      const path = `TeslaCam/RecentClips/${index}`;
+      const files = fakeSegment(path, '2026-01-01_10-00-00', ['front']);
+      const read = async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50 + (index % 7) * 90));
+        return { files };
+      };
+      return { path, read };
+    });
+    const loading = load(sources, new Map());
+    await vi.runAllTimersAsync();
+    const { clips } = await loading;
+    vi.useRealTimers();
+    expect(new Set(clips.map((clip) => clip.id)).size).toBe(60);
+    expect(clips).toHaveLength(60);
+  });
+
+  it('skips a folder that cannot be read', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const broken: FolderSource = {
+      path: 'TeslaCam/SavedClips/2026-01-05_10-05-00',
+      read: async () => Promise.reject(new Error('unplugged')),
+    };
+    const sources = await foldersFromDirectory(fakeDirectory('TeslaCam', drive(), []), new Map());
+    const { clips, progress } = await load([broken, ...sources], new Map());
+    expect(clips).toHaveLength(3);
+    expect(progress?.done).toBe(4);
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+});
