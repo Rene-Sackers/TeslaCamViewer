@@ -24,8 +24,12 @@ Clips that the car has encrypted are listed, but only Tesla can unlock them.
 Choose the `TeslaCam` folder of the USB drive, or a copy of it. On iOS this needs version 18.4 or
 later.
 
-Chrome and Edge remember the last five folders and can delete clips. Other browsers only give access
-to the files once, so there you choose the folder on every visit and cannot delete anything.
+On a computer, Chrome and Edge remember the last five folders and can delete clips. Other browsers
+only give access to the files once, so there you choose the folder on every visit and cannot delete
+anything.
+
+On Android you also choose the folder on every visit, because reading it with lasting access is very
+slow there. Before you delete something, Chrome asks you to choose the folder once more.
 
 To delete several clips, press _Select_ above the list, or press and hold a clip.
 

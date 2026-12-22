@@ -5,11 +5,13 @@ import { ConfirmDialog } from '../common/ConfirmDialog.tsx';
 
 interface DeleteDialogProps {
   clips: readonly Clip[];
+  /** Name of the folder the user has to choose again first. */
+  folderToConfirm?: string;
   onConfirm(): void;
   onCancel(): void;
 }
 
-export function DeleteDialog({ clips, onConfirm, onCancel }: DeleteDialogProps) {
+export function DeleteDialog({ clips, folderToConfirm, onConfirm, onCancel }: DeleteDialogProps) {
   const [first] = clips;
   if (!first) return null;
   const isSingle = clips.length === 1;
@@ -35,6 +37,12 @@ export function DeleteDialog({ clips, onConfirm, onCancel }: DeleteDialogProps) 
         {isCountKnown && (fileCount === 1 ? '1 file' : `${fileCount} files`)} will be removed from
         the drive. They do not go to the recycle bin, so this cannot be undone.
       </p>
+      {folderToConfirm && (
+        <p>
+          Your browser first asks you to choose the folder “{folderToConfirm}” again, to give
+          permission.
+        </p>
+      )}
     </ConfirmDialog>
   );
 }

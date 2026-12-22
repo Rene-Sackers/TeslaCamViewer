@@ -7,20 +7,23 @@ import { deleteClips } from './deleteClips.ts';
 type Tree = Map<string, Tree | null>;
 
 /** Just enough of a folder on disk. Files are `null`. */
-function fakeFolder(name: string, entries: Tree, locked = new Set<string>()) {
+function fakeFolder(name: string, entries: Tree, locked = new Set<string>(), parent?: Tree) {
+  const remove = (from: Tree | undefined, child: string) => async () => {
+    if (locked.has(child)) throw new DOMException('', 'NoModificationAllowedError');
+    if (!from?.has(child)) throw new DOMException('', 'NotFoundError');
+    if (from.get(child)?.size) throw new DOMException('', 'InvalidModificationError');
+    from.delete(child);
+  };
   return {
+    kind: 'directory',
     name,
-    async getDirectoryHandle(child: string) {
-      const found = entries.get(child);
-      if (!found) throw new DOMException('', 'NotFoundError');
-      return fakeFolder(child, found, locked);
+    async *values(): AsyncGenerator<unknown> {
+      for (const [child, content] of entries) {
+        if (content) yield fakeFolder(child, content, locked, entries);
+        else yield { kind: 'file', name: child, remove: remove(entries, child) };
+      }
     },
-    async removeEntry(child: string) {
-      if (locked.has(child)) throw new DOMException('', 'NoModificationAllowedError');
-      if (!entries.has(child)) throw new DOMException('', 'NotFoundError');
-      if (entries.get(child)?.size) throw new DOMException('', 'InvalidModificationError');
-      entries.delete(child);
-    },
+    remove: remove(parent, name),
   } as unknown as FileSystemDirectoryHandle;
 }
 
@@ -103,5 +106,11 @@ describe('deleteClips', () => {
   it('accepts clips that are already gone', async () => {
     const tree = treeOf(paths.filter((path) => !path.startsWith(EVENT)));
     expect((await deleteClips(fakeFolder('TeslaCam', tree), [clipIn(EVENT)])).size).toBe(0);
+  });
+
+  it('does not take a drive that looks empty for one without the clip', async () => {
+    const tree: Tree = new Map([['SavedClips', new Map()]]);
+    const failed = await deleteClips(fakeFolder('TeslaCam', tree), [clipIn(EVENT)]);
+    expect([...failed]).toEqual([EVENT]);
   });
 });

@@ -24,10 +24,6 @@ export function FolderMenu({
   const popoverId = useId();
   const popover = useRef<HTMLDivElement>(null);
 
-  if (recentFolders.length === 0) {
-    return <IconButton icon={FolderOpen} label="Open another folder" onClick={onChooseFolder} />;
-  }
-
   const closeAnd = (action: () => void) => {
     popover.current?.hidePopover();
     action();
@@ -37,11 +33,13 @@ export function FolderMenu({
     <>
       <IconButton icon={FolderOpen} label="Open another folder" popoverTarget={popoverId} />
       <Popover ref={popover} id={popoverId} label="Open another folder">
-        <RecentFolderList
-          folders={recentFolders}
-          currentId={currentId}
-          onOpen={(folder) => closeAnd(() => onOpenRecent(folder))}
-        />
+        {recentFolders.length > 0 && (
+          <RecentFolderList
+            folders={recentFolders}
+            currentId={currentId}
+            onOpen={(folder) => closeAnd(() => onOpenRecent(folder))}
+          />
+        )}
         <button type="button" className={styles.choose} onClick={() => closeAnd(onChooseFolder)}>
           Choose another folder…
         </button>

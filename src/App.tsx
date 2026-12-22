@@ -6,6 +6,12 @@ import { UpdateNotice } from './ui/update/UpdateNotice.tsx';
 import { Viewer } from './ui/Viewer.tsx';
 import { WelcomeScreen } from './ui/welcome/WelcomeScreen.tsx';
 
+/**
+ * With lasting access to a folder, Chrome for Android asks the system about every file separately,
+ * which takes minutes on a full drive. A file input is much faster there.
+ */
+const PREFERS_INPUT = navigator.userAgent.includes('Android');
+
 export function App() {
   const library = useLibrary();
   const { state, notice, dismissNotice, pickFolder, openFiles } = library;
@@ -17,7 +23,10 @@ export function App() {
     setBrowserListing(true);
     input.current?.click();
   };
-  const chooseFolder = () => (pickFolder ? void pickFolder() : chooseWithInput());
+  const chooseWithPicker = pickFolder && (() => void pickFolder());
+  const chooseFolder = PREFERS_INPUT ? chooseWithInput : (chooseWithPicker ?? chooseWithInput);
+  const chooseOtherWay = PREFERS_INPUT ? chooseWithPicker : chooseWithPicker && chooseWithInput;
+  const recentFolders = PREFERS_INPUT ? [] : library.recentFolders;
 
   return (
     <>
@@ -26,23 +35,23 @@ export function App() {
           clips={state.clips}
           locked={state.locked}
           progress={state.progress}
-          folderId={state.folder?.id}
-          recentFolders={library.recentFolders}
+          folderId={state.folder.id}
+          recentFolders={recentFolders}
           onOpenRecent={(folder) => void library.openRecent(folder)}
           onChooseFolder={chooseFolder}
-          onPickFolder={pickFolder && (() => void pickFolder())}
           onPreferClips={library.preferClips}
           onRefresh={library.refresh && (() => void library.refresh?.())}
+          folderToConfirm={library.folderToConfirm}
           onDeleteClips={library.deleteClips && ((clips) => void library.deleteClips?.(clips))}
         />
       ) : (
         <WelcomeScreen
           isLoading={state.status === 'loading'}
           hasFailed={notice !== undefined}
-          recentFolders={library.recentFolders}
+          recentFolders={recentFolders}
           onOpenRecent={(folder) => void library.openRecent(folder)}
           onChooseFolder={chooseFolder}
-          onChooseWithInput={pickFolder && chooseWithInput}
+          onChooseOtherWay={chooseOtherWay}
         />
       )}
       <FolderInput

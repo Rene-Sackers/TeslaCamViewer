@@ -13,8 +13,8 @@ interface WelcomeScreenProps {
   recentFolders: readonly RecentFolder[];
   onOpenRecent(folder: RecentFolder): void;
   onChooseFolder(): void;
-  /** Alternative for when the normal folder picker does not work. */
-  onChooseWithInput?: () => void;
+  /** Another folder picker, for when the first does not work. */
+  onChooseOtherWay?: () => void;
 }
 
 /** First screen: explains the app and asks for the folder. */
@@ -24,7 +24,7 @@ export function WelcomeScreen({
   recentFolders,
   onOpenRecent,
   onChooseFolder,
-  onChooseWithInput,
+  onChooseOtherWay,
 }: WelcomeScreenProps) {
   if (isLoading) {
     return (
@@ -56,8 +56,8 @@ export function WelcomeScreen({
           <FolderOpen aria-hidden size={20} />
           Choose TeslaCam folder
         </button>
-        {onChooseWithInput && (
-          <button type="button" className={styles.link} onClick={onChooseWithInput}>
+        {onChooseOtherWay && (
+          <button type="button" className={styles.link} onClick={onChooseOtherWay}>
             Folder not opening? Try the other file picker
           </button>
         )}

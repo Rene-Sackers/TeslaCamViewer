@@ -4,6 +4,8 @@ interface FileSystemPermissionOptions {
 }
 
 interface FileSystemHandle {
+  /** Removes a file or an empty folder. Only in browsers that can open folders for writing. */
+  remove(): Promise<void>;
   queryPermission(options?: FileSystemPermissionOptions): Promise<PermissionState>;
   requestPermission(options?: FileSystemPermissionOptions): Promise<PermissionState>;
 }

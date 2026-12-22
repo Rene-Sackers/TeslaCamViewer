@@ -6,8 +6,8 @@ import type { RecentFolder } from '../library/folderStore.ts';
 import type { Progress } from '../library/loadLibrary.ts';
 import { useSettings } from '../settings.ts';
 import type { ClipListHandle } from './library/ClipList.tsx';
-import { DeleteAccessDialog } from './library/DeleteAccessDialog.tsx';
 import { DeleteDialog } from './library/DeleteDialog.tsx';
+import { NoDeletionDialog } from './library/NoDeletionDialog.tsx';
 import { FolderMenu } from './library/FolderMenu.tsx';
 import { Sidebar } from './library/Sidebar.tsx';
 import { ClipView } from './player/ClipView.tsx';
@@ -23,12 +23,12 @@ interface ViewerProps {
   recentFolders: readonly RecentFolder[];
   onOpenRecent(folder: RecentFolder): void;
   onChooseFolder(): void;
-  /** Opens the picker that gives lasting access. Undefined if the browser has none. */
-  onPickFolder?: () => void;
   /** Called with the ids of the clips the user is looking at, most important first. */
   onPreferClips(ids: readonly string[]): void;
   onRefresh?: () => void;
-  /** Undefined if the browser only gave one-time access to the files. */
+  /** Name of the folder the user has to choose again before anything can be deleted. */
+  folderToConfirm?: string;
+  /** Undefined in browsers that cannot delete. */
   onDeleteClips?: (clips: readonly Clip[]) => void;
 }
 
@@ -41,9 +41,9 @@ export function Viewer({
   recentFolders,
   onOpenRecent,
   onChooseFolder,
-  onPickFolder,
   onPreferClips,
   onRefresh,
+  folderToConfirm,
   onDeleteClips,
 }: ViewerProps) {
   const [settings, changeSettings] = useSettings();
@@ -55,7 +55,7 @@ export function Viewer({
   const [opened, setOpened] = useState(visibleClips[0]);
   const [marked, setMarked] = useState<ReadonlySet<string>>();
   const [toDelete, setToDelete] = useState<readonly Clip[]>();
-  const [needsAccess, setNeedsAccess] = useState(false);
+  const [explainsNoDeletion, setExplainsNoDeletion] = useState(false);
 
   // A clip that gets filtered out stays open, so that filtering does not interrupt watching.
   // After deleting the open clip, the one before it takes its place.
@@ -76,8 +76,9 @@ export function Viewer({
   };
   const opener = (clip: Clip | undefined) => clip && (() => open(clip));
 
-  // Without access the buttons stay visible and explain what is needed.
-  const ifDeletable = (action: () => void) => (onDeleteClips ? action() : setNeedsAccess(true));
+  // The buttons stay visible in browsers that cannot delete, and explain why.
+  const ifDeletable = (action: () => void) =>
+    onDeleteClips ? action() : setExplainsNoDeletion(true);
 
   const confirmDelete = () => {
     if (toDelete) onDeleteClips?.(toDelete);
@@ -141,12 +142,11 @@ export function Viewer({
           }
         />
       )}
-      {needsAccess && (
-        <DeleteAccessDialog onPickFolder={onPickFolder} onClose={() => setNeedsAccess(false)} />
-      )}
+      {explainsNoDeletion && <NoDeletionDialog onClose={() => setExplainsNoDeletion(false)} />}
       {toDelete && (
         <DeleteDialog
           clips={toDelete}
+          folderToConfirm={folderToConfirm}
           onConfirm={confirmDelete}
           onCancel={() => setToDelete(undefined)}
         />
