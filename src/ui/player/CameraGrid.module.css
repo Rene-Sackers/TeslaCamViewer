@@ -81,6 +81,8 @@
 /* Covers the main camera, but lets clicks through except on its contents. */
 .overlay {
   position: relative;
+  /* The tiles are reordered with `order`, which would otherwise paint them on top. */
+  z-index: 1;
   grid-row: 1;
   grid-column: 1 / -1;
   min-height: 0;
@@ -99,6 +101,36 @@
 
   .tile[data-main] {
     aspect-ratio: 4 / 3;
+  }
+
+  .label {
+    top: var(--space-1);
+    left: var(--space-1);
+    padding: 0 var(--space-1);
+    font-size: 0.625rem;
+  }
+}
+
+/* Phones held sideways: height is scarce, so the small cameras go next to the main one. */
+@media (max-height: 600px) and (orientation: landscape) {
+  .grid {
+    grid-template-rows: repeat(max(var(--small-cameras), 1), minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr) 22%;
+  }
+
+  .tile {
+    grid-row: auto;
+    grid-column: 2;
+    aspect-ratio: auto;
+    max-height: none;
+    height: 100%;
+    min-height: 0;
+  }
+
+  .tile[data-main],
+  .overlay {
+    grid-row: 1 / -1;
+    grid-column: 1;
   }
 
   .label {

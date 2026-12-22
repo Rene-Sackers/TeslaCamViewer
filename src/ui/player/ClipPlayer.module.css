@@ -78,3 +78,9 @@
     right: var(--space-1);
   }
 }
+
+@media (max-height: 600px) and (orientation: landscape) {
+  .bottom {
+    padding-bottom: 0;
+  }
+}
