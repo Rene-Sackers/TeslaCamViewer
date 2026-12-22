@@ -13,6 +13,19 @@ const CAMERA_LABELS = new Map<CameraId, string>([
 
 const CAMERA_ORDER = [...CAMERA_LABELS.keys()];
 
+/**
+ * Cameras by the code in `event.json`. Other codes are left out, because sources disagree on them
+ * and the car also writes 0 for events that no camera triggered.
+ */
+const CAMERA_CODES = new Map<string, CameraId>([
+  ['5', 'left_repeater'],
+  ['6', 'right_repeater'],
+]);
+
+export function cameraFromCode(code: string | undefined): CameraId | undefined {
+  return code === undefined ? undefined : CAMERA_CODES.get(code);
+}
+
 export function cameraLabel(camera: CameraId): string {
   const known = CAMERA_LABELS.get(camera);
   if (known) return known;

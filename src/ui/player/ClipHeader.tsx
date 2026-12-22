@@ -20,7 +20,7 @@ export function ClipHeader({ clip }: { clip: Clip }) {
       <span>
         {formatDay(clip.time)}, {formatTime(clip.time)}
       </span>
-      {place && <span>{place}</span>}
+      {place && <span className={styles.place}>{place}</span>}
       {position && (
         <a
           href={`https://www.openstreetmap.org/?mlat=${position.latitude}&mlon=${position.longitude}#map=17/${position.latitude}/${position.longitude}`}

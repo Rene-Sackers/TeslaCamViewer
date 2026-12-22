@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { describeClip } from '../../domain/categories.ts';
-import type { CameraId } from '../../domain/cameras.ts';
+import { cameraFromCode, type CameraId } from '../../domain/cameras.ts';
 import type { Clip } from '../../domain/clip.ts';
 import { eventLeadIn, type Timeline } from '../../domain/timeline.ts';
 import type { PlaybackEngine } from '../../player/PlaybackEngine.ts';
@@ -78,6 +78,7 @@ function PlayerView({
           players={engine.players}
           statuses={cameras}
           mainCamera={mainCamera}
+          triggerCamera={cameraFromCode(clip.event?.cameraCode)}
           onMainCameraChange={setMainCamera}
         >
           {loading && <div className={styles.spinner} role="status" aria-label="Loading video" />}

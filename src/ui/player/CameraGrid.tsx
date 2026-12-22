@@ -9,6 +9,8 @@ interface CameraGridProps {
   players: readonly CameraPlayer[];
   statuses: Readonly<Record<CameraId, SlotStatus>>;
   mainCamera: CameraId;
+  /** The camera that saw what triggered the event. */
+  triggerCamera?: CameraId;
   onMainCameraChange(camera: CameraId): void;
   /** Shown on top of the main camera. */
   children?: ReactNode;
@@ -34,6 +36,7 @@ export function CameraGrid({
   players,
   statuses,
   mainCamera,
+  triggerCamera,
   onMainCameraChange,
   children,
 }: CameraGridProps) {
@@ -45,6 +48,7 @@ export function CameraGrid({
           player={player}
           status={statuses[player.camera] ?? 'loading'}
           isMain={player.camera === mainCamera}
+          isTrigger={player.camera === triggerCamera}
           onSelect={() => onMainCameraChange(player.camera)}
         />
       ))}
@@ -57,10 +61,11 @@ interface CameraTileProps {
   player: CameraPlayer;
   status: SlotStatus;
   isMain: boolean;
+  isTrigger: boolean;
   onSelect(): void;
 }
 
-function CameraTile({ player, status, isMain, onSelect }: CameraTileProps) {
+function CameraTile({ player, status, isMain, isTrigger, onSelect }: CameraTileProps) {
   const videos = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     videos.current!.append(player.element);
@@ -86,7 +91,12 @@ function CameraTile({ player, status, isMain, onSelect }: CameraTileProps) {
           {message[status]}
         </span>
       )}
-      <span className={styles.label}>{label}</span>
+      <span className={styles.label}>
+        {isTrigger && (
+          <span className={styles.trigger} role="img" aria-label="Triggered the event" />
+        )}
+        {label}
+      </span>
     </button>
   );
 }

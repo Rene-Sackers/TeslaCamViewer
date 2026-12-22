@@ -29,7 +29,17 @@
   .header {
     flex-wrap: nowrap;
     padding-block: 2px;
-    overflow: hidden;
     white-space: nowrap;
+  }
+
+  .header > * {
+    flex: none;
+  }
+
+  .header > .place {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
