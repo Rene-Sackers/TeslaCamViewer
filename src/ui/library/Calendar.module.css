@@ -1,0 +1,65 @@
+.calendar {
+  user-select: none;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.title {
+  font-weight: 600;
+}
+
+.title::first-letter {
+  text-transform: uppercase;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  grid-template-rows: 24px repeat(6, 34px);
+  place-items: center;
+}
+
+.weekday {
+  color: var(--color-text-muted);
+  font-size: var(--font-small);
+}
+
+.day {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-round);
+  background: transparent;
+  color: var(--color-text);
+  font-size: var(--font-small);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transition: background-color 120ms;
+}
+
+.day[data-outside] {
+  opacity: 0.6;
+}
+
+.day:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+}
+
+.day:disabled {
+  color: var(--color-text-muted);
+  font-weight: 400;
+  opacity: 0.45;
+  cursor: default;
+}
+
+.day[aria-pressed='true'],
+.day[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--color-accent-strong);
+  color: var(--color-text);
+  opacity: 1;
+}
