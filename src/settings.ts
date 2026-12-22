@@ -5,6 +5,10 @@ import type { SpeedUnit } from './ui/telemetry/speed.ts';
 export interface Settings {
   speedUnit: SpeedUnit;
   showTelemetry: boolean;
+  /** The small cameras next to the main one. */
+  showOtherCameras: boolean;
+  /** The calendar and the list of clips. */
+  showSidebar: boolean;
   hiddenCategories: HiddenCategories;
 }
 
@@ -15,6 +19,8 @@ function defaults(): Settings {
   return {
     speedUnit: usesMiles ? 'mph' : 'kmh',
     showTelemetry: true,
+    showOtherCameras: true,
+    showSidebar: true,
     hiddenCategories: new Set(),
   };
 }
@@ -30,7 +36,10 @@ function load(): Settings {
     if (stored.speedUnit === 'kmh' || stored.speedUnit === 'mph') {
       settings.speedUnit = stored.speedUnit;
     }
-    if (typeof stored.showTelemetry === 'boolean') settings.showTelemetry = stored.showTelemetry;
+    for (const key of ['showTelemetry', 'showOtherCameras', 'showSidebar'] as const) {
+      const value = stored[key];
+      if (typeof value === 'boolean') settings[key] = value;
+    }
     if (Array.isArray(stored.hiddenCategories)) {
       settings.hiddenCategories = new Set(stored.hiddenCategories.filter(isCategoryId));
     }

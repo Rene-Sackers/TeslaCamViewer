@@ -23,6 +23,7 @@ interface ClipPlayerProps {
   onSettingsChange(changes: Partial<Settings>): void;
   onOlderClip?: () => void;
   onNewerClip?: () => void;
+  onDelete?: () => void;
 }
 
 export function ClipPlayer(props: ClipPlayerProps) {
@@ -37,6 +38,7 @@ function PlayerView({
   onSettingsChange,
   onOlderClip,
   onNewerClip,
+  onDelete,
   engine,
 }: ClipPlayerProps & { engine: PlaybackEngine }) {
   const view = useRef<HTMLElement>(null);
@@ -55,6 +57,9 @@ function PlayerView({
         };
   const toggleTelemetry = () => onSettingsChange({ showTelemetry: !settings.showTelemetry });
 
+  const toggleOtherCameras = () =>
+    onSettingsChange({ showOtherCameras: !settings.showOtherCameras });
+
   usePlayerShortcuts({
     ' ': () => engine.toggle(),
     ArrowLeft: () => engine.skip(-5),
@@ -65,6 +70,9 @@ function PlayerView({
     p: onOlderClip,
     n: onNewerClip,
     t: toggleTelemetry,
+    c: toggleOtherCameras,
+    l: () => onSettingsChange({ showSidebar: !settings.showSidebar }),
+    Delete: onDelete,
     f: toggleFullscreen,
     ...Object.fromEntries(
       clip.cameras.map((camera, index) => [String(index + 1), () => setMainCamera(camera)]),
@@ -72,7 +80,12 @@ function PlayerView({
   });
 
   return (
-    <section ref={view} className={styles.player} aria-label="Player">
+    <section
+      ref={view}
+      className={styles.player}
+      data-wide={!settings.showSidebar || undefined}
+      aria-label="Player"
+    >
       <div className={styles.cameras}>
         <CameraGrid
           players={engine.players}
@@ -80,6 +93,7 @@ function PlayerView({
           mainCamera={mainCamera}
           triggerCamera={cameraFromCode(clip.event?.cameraCode)}
           onMainCameraChange={setMainCamera}
+          showOthers={settings.showOtherCameras}
         >
           {loading && <div className={styles.spinner} role="status" aria-label="Loading video" />}
           {settings.showTelemetry && (
@@ -101,6 +115,8 @@ function PlayerView({
           onOlderClip={onOlderClip}
           onNewerClip={onNewerClip}
           onJumpToEvent={jumpToEvent}
+          showOtherCameras={settings.showOtherCameras}
+          onToggleOtherCameras={clip.cameras.length > 1 ? toggleOtherCameras : undefined}
           showTelemetry={settings.showTelemetry}
           onToggleTelemetry={toggleTelemetry}
           isFullscreen={isFullscreen}

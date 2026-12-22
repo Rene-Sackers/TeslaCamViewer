@@ -1,22 +1,33 @@
-import { FolderOpen, History, ShieldCheck } from 'lucide-react';
-import { useRef } from 'react';
-import type { Library } from '../../library/useLibrary.ts';
+import { FolderOpen, ShieldCheck } from 'lucide-react';
+import type { RecentFolder } from '../../library/folderStore.ts';
+import { RecentFolderList } from '../library/RecentFolderList.tsx';
 import styles from './WelcomeScreen.module.css';
 
-/** First screen: explains the app and asks for the folder. */
-export function WelcomeScreen({ library }: { library: Library }) {
-  const input = useRef<HTMLInputElement>(null);
-  const { state, pickFolder, rememberedFolder, reopenFolder, openFiles } = library;
+interface WelcomeScreenProps {
+  /** Set while a folder is being read. */
+  loadingMessage?: string;
+  recentFolders: readonly RecentFolder[];
+  onOpenRecent(folder: RecentFolder): void;
+  onChooseFolder(): void;
+  /** Alternative for when the normal folder picker does not work. */
+  onChooseWithInput?: () => void;
+}
 
-  if (state.status === 'loading') {
+/** First screen: explains the app and asks for the folder. */
+export function WelcomeScreen({
+  loadingMessage,
+  recentFolders,
+  onOpenRecent,
+  onChooseFolder,
+  onChooseWithInput,
+}: WelcomeScreenProps) {
+  if (loadingMessage !== undefined) {
     return (
       <main className={styles.screen}>
-        <p role="status">{state.message}</p>
+        <p role="status">{loadingMessage}</p>
       </main>
     );
   }
-
-  const chooseWithInput = () => input.current!.click();
 
   return (
     <main className={styles.screen}>
@@ -24,44 +35,24 @@ export function WelcomeScreen({ library }: { library: Library }) {
       <h1>TeslaCam Viewer</h1>
       <p>Watch your dashcam and Sentry clips, with all cameras in sync.</p>
 
-      {state.status === 'empty' && state.message && (
-        <p className={styles.problem} role="alert">
-          {state.message}
-        </p>
+      {recentFolders.length > 0 && (
+        <section className={styles.recent}>
+          <h2>Open again</h2>
+          <RecentFolderList folders={recentFolders} onOpen={onOpenRecent} />
+        </section>
       )}
 
       <div className={styles.actions}>
-        {rememberedFolder && (
-          <button type="button" className={styles.primary} onClick={() => void reopenFolder()}>
-            <History aria-hidden size={20} />
-            Open “{rememberedFolder}” again
-          </button>
-        )}
-        <button
-          type="button"
-          className={rememberedFolder ? styles.secondary : styles.primary}
-          onClick={() => (pickFolder ? void pickFolder() : chooseWithInput())}
-        >
+        <button type="button" className={styles.primary} onClick={onChooseFolder}>
           <FolderOpen aria-hidden size={20} />
           Choose TeslaCam folder
         </button>
-        {pickFolder && (
-          <button type="button" className={styles.link} onClick={chooseWithInput}>
+        {onChooseWithInput && (
+          <button type="button" className={styles.link} onClick={onChooseWithInput}>
             Folder not opening? Try the other file picker
           </button>
         )}
       </div>
-      <input
-        ref={input}
-        type="file"
-        hidden
-        multiple
-        webkitdirectory=""
-        onChange={(event) => {
-          const { files } = event.target;
-          if (files && files.length > 0) void openFiles(files);
-        }}
-      />
 
       <p className={styles.privacy}>
         <ShieldCheck aria-hidden size={20} />

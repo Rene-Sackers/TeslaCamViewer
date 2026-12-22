@@ -1,4 +1,5 @@
 import {
+  GalleryThumbnails,
   Gauge,
   Maximize,
   Minimize,
@@ -25,6 +26,9 @@ interface PlayerControlsProps {
   onNewerClip?: () => void;
   /** Undefined for clips without an event. */
   onJumpToEvent?: () => void;
+  showOtherCameras: boolean;
+  /** Undefined when there is only one camera. */
+  onToggleOtherCameras?: () => void;
   showTelemetry: boolean;
   onToggleTelemetry(): void;
   isFullscreen: boolean;
@@ -37,6 +41,8 @@ export function PlayerControls({
   onOlderClip,
   onNewerClip,
   onJumpToEvent,
+  showOtherCameras,
+  onToggleOtherCameras,
   showTelemetry,
   onToggleTelemetry,
   isFullscreen,
@@ -48,9 +54,15 @@ export function PlayerControls({
     <div className={styles.controls}>
       <div className={styles.group}>
         {onJumpToEvent && (
-          <button type="button" className={styles.event} onClick={onJumpToEvent} title="Event (E)">
+          <button
+            type="button"
+            className={styles.event}
+            onClick={onJumpToEvent}
+            title="Event (E)"
+            aria-label="Event"
+          >
             <Target aria-hidden size={18} />
-            Event
+            <span>Event</span>
           </button>
         )}
       </div>
@@ -102,6 +114,14 @@ export function PlayerControls({
             </option>
           ))}
         </select>
+        {onToggleOtherCameras && (
+          <IconButton
+            icon={GalleryThumbnails}
+            label="Other cameras (C)"
+            active={showOtherCameras}
+            onClick={onToggleOtherCameras}
+          />
+        )}
         <IconButton
           icon={Gauge}
           label="Driving data (T)"

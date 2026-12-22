@@ -1,6 +1,14 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { LockKeyhole } from 'lucide-react';
-import { useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, type Ref } from 'react';
+import { Check, LockKeyhole } from 'lucide-react';
+import {
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  type MouseEvent,
+  type Ref,
+} from 'react';
 import { categorize, describeClip } from '../../domain/categories.ts';
 import { estimateDuration, type Clip } from '../../domain/clip.ts';
 import { dayKey, formatDay, formatDuration, formatTime } from '../../domain/wallTime.ts';
@@ -19,6 +27,9 @@ interface ClipListProps {
   locked: ReadonlySet<string>;
   selectedId: string | undefined;
   onSelect(clip: Clip): void;
+  /** Ids of the marked clips. While this is set, clicking a clip marks it instead of opening it. */
+  marked: ReadonlySet<string> | undefined;
+  onMarkedChange(marked: ReadonlySet<string>): void;
   /** Called with the day at the top of the list while the user scrolls. */
   onVisibleDayChange(day: string): void;
 }
@@ -47,6 +58,8 @@ export function ClipList({
   locked,
   selectedId,
   onSelect,
+  marked,
+  onMarkedChange,
   onVisibleDayChange,
 }: ClipListProps) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -65,12 +78,30 @@ export function ClipList({
 
   useEffect(() => virtualizer.measure(), [virtualizer, rows]);
 
-  useImperativeHandle(ref, () => ({
-    scrollToClip(id) {
-      const index = rows.findIndex((row) => row.type === 'clip' && row.clip.id === id);
-      if (index !== -1) virtualizer.scrollToIndex(index, { align: 'center' });
-    },
-  }));
+  const scrollToClip = (id: string | undefined) => {
+    const index = rows.findIndex((row) => row.type === 'clip' && row.clip.id === id);
+    if (index !== -1) virtualizer.scrollToIndex(index, { align: 'center' });
+  };
+  useImperativeHandle(ref, () => ({ scrollToClip }));
+
+  // The list starts over when the sidebar is shown again.
+  const scrollToSelected = useEffectEvent(() => scrollToClip(selectedId));
+  useEffect(() => scrollToSelected(), []);
+
+  const lastMarked = useRef<string>(undefined);
+  const mark = (clip: Clip, withRange: boolean) => {
+    const next = new Set(marked);
+    const from = clips.findIndex(({ id }) => id === lastMarked.current);
+    if (withRange && from !== -1) {
+      const to = clips.indexOf(clip);
+      const range = clips.slice(Math.min(from, to), Math.max(from, to) + 1);
+      for (const { id } of range) next.add(id);
+    } else if (!next.delete(clip.id)) {
+      next.add(clip.id);
+    }
+    lastMarked.current = clip.id;
+    onMarkedChange(next);
+  };
 
   const offset = virtualizer.scrollOffset ?? 0;
   const topRow = rows[virtualizer.getVirtualItemForOffset(offset)?.index ?? 0];
@@ -98,7 +129,10 @@ export function ClipList({
                   clip={row.clip}
                   isLocked={locked.has(row.clip.id)}
                   isSelected={row.clip.id === selectedId}
-                  onSelect={() => onSelect(row.clip)}
+                  isMarked={marked?.has(row.clip.id)}
+                  onClick={(event) =>
+                    marked ? mark(row.clip, event.shiftKey) : onSelect(row.clip)
+                  }
                 />
               )}
             </li>
@@ -113,17 +147,31 @@ interface ClipRowProps {
   clip: Clip;
   isLocked: boolean;
   isSelected: boolean;
-  onSelect(): void;
+  /** Undefined while the user is not marking clips. */
+  isMarked: boolean | undefined;
+  onClick(event: MouseEvent): void;
 }
 
-function ClipRow({ clip, isLocked, isSelected, onSelect }: ClipRowProps) {
+function ClipRow({ clip, isLocked, isSelected, isMarked, onClick }: ClipRowProps) {
   const thumbnail = useThumbnail(clip);
   const TypeIcon = TYPE_ICONS[clip.type];
   const CategoryIcon = CATEGORY_ICONS[categorize(clip).id];
   const place = clip.event?.city;
 
   return (
-    <button type="button" className={styles.clip} aria-pressed={isSelected} onClick={onSelect}>
+    <button
+      type="button"
+      className={styles.clip}
+      role={isMarked === undefined ? undefined : 'checkbox'}
+      aria-checked={isMarked}
+      aria-pressed={isMarked === undefined ? isSelected : undefined}
+      onClick={onClick}
+    >
+      {isMarked !== undefined && (
+        <span className={styles.mark} data-on={isMarked || undefined}>
+          {isMarked && <Check aria-hidden size={14} strokeWidth={3} />}
+        </span>
+      )}
       <span className={styles.thumbnail}>
         {thumbnail ? <img src={thumbnail} alt="" /> : <TypeIcon aria-hidden />}
       </span>

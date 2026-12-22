@@ -1,0 +1,23 @@
+.popover {
+  width: 272px;
+  max-width: calc(100vw - 2 * var(--space-2));
+  max-height: calc(100dvh - 2 * var(--space-2));
+  padding: var(--space-2);
+  overflow-y: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  outline: none;
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-popover);
+  color: var(--color-text);
+}
+
+/* Anchored to the button that opens it. Without support the popover is centered on the screen. */
+@supports (position-area: bottom) {
+  .popover {
+    inset: auto;
+    margin: var(--space-1) 0;
+    position-area: bottom span-left;
+    position-try-fallbacks: flip-block;
+  }
+}

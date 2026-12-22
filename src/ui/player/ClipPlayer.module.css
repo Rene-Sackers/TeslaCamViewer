@@ -64,6 +64,15 @@
     flex: none;
   }
 
+  /* Without the list there is height to spare, so the controls stay within reach at the bottom. */
+  .player[data-wide] .cameras,
+  .player:fullscreen .cameras {
+    display: grid;
+    flex: 1;
+    align-content: center;
+    background: #000;
+  }
+
   .bottom {
     padding: 0 var(--space-3) var(--space-1);
   }

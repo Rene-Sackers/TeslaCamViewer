@@ -88,6 +88,15 @@
   font-size: var(--font-small);
 }
 
+/* The hidden cameras keep playing, so that they are in sync when they come back. */
+.grid[data-single] {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.grid[data-single] .tile:not([data-main]) {
+  display: none;
+}
+
 /* Covers the main camera, but lets clicks through except on its contents. */
 .overlay {
   position: relative;
@@ -126,6 +135,11 @@
   .grid {
     grid-template-rows: repeat(max(var(--small-cameras), 1), minmax(0, 1fr));
     grid-template-columns: minmax(0, 1fr) 22%;
+  }
+
+  .grid[data-single] {
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .tile {

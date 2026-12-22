@@ -1,8 +1,18 @@
-/** Remembers the last opened folder, in browsers that support this. */
+import type { WallTime } from '../domain/wallTime.ts';
+
+/** Remembers the last opened folders, in browsers that support this. */
+
+export interface RecentFolder {
+  handle: FileSystemDirectoryHandle;
+  /** What was in it, because most of these folders are simply called TeslaCam. */
+  clipCount: number;
+  newestClip?: WallTime;
+}
 
 const DATABASE = 'teslacam-viewer';
 const STORE = 'folders';
-const KEY = 'last';
+const KEY = 'recent';
+const MAX_FOLDERS = 5;
 
 function asPromise<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -20,22 +30,29 @@ async function openStore(mode: IDBTransactionMode): Promise<IDBObjectStore> {
   return transaction.objectStore(STORE);
 }
 
-export async function rememberFolder(folder: FileSystemDirectoryHandle): Promise<void> {
+/** Most recently opened first. */
+export async function recallFolders(): Promise<RecentFolder[]> {
+  if (!window.showDirectoryPicker) return [];
   try {
-    await asPromise((await openStore('readwrite')).put(folder, KEY));
+    const store = await openStore('readonly');
+    return (await asPromise<RecentFolder[] | undefined>(store.get(KEY))) ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/** Puts a folder at the top of the list and returns the new list. */
+export async function rememberFolder(folder: RecentFolder): Promise<RecentFolder[]> {
+  const others: RecentFolder[] = [];
+  for (const known of await recallFolders()) {
+    if (!(await known.handle.isSameEntry(folder.handle))) others.push(known);
+  }
+  const folders = [folder, ...others].slice(0, MAX_FOLDERS);
+  try {
+    await asPromise((await openStore('readwrite')).put(folders, KEY));
   } catch (error) {
     // Private browsing can block storage. The app works without it.
     console.warn('Could not remember the folder', error);
   }
-}
-
-export async function recallFolder(): Promise<FileSystemDirectoryHandle | undefined> {
-  if (!window.showDirectoryPicker) return undefined;
-  try {
-    return await asPromise<FileSystemDirectoryHandle | undefined>(
-      (await openStore('readonly')).get(KEY),
-    );
-  } catch {
-    return undefined;
-  }
+  return folders;
 }

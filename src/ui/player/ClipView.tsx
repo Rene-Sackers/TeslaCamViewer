@@ -14,12 +14,19 @@ interface ClipViewProps {
   onSettingsChange(changes: Partial<Settings>): void;
   onOlderClip?: () => void;
   onNewerClip?: () => void;
+  /** Undefined where the browser cannot delete files. */
+  onDelete?: () => void;
 }
 
 export function ClipView({ isLocked, ...props }: ClipViewProps) {
   return (
     <div className={styles.view}>
-      <ClipHeader clip={props.clip} />
+      <ClipHeader
+        clip={props.clip}
+        onDelete={props.onDelete}
+        showSidebar={props.settings.showSidebar}
+        onToggleSidebar={() => props.onSettingsChange({ showSidebar: !props.settings.showSidebar })}
+      />
       {isLocked ? <LockedNotice /> : <UnlockedClip {...props} />}
     </div>
   );

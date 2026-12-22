@@ -24,3 +24,9 @@
     grid-template-rows: auto minmax(0, 1fr);
   }
 }
+
+/* The sidebar is hidden, so the player gets everything. */
+.viewer[data-wide] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}

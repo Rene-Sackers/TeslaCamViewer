@@ -8,6 +8,7 @@ import {
 } from '../../domain/categories.ts';
 import type { ClipType } from '../../domain/clip.ts';
 import { IconButton } from '../common/IconButton.tsx';
+import { Popover } from '../common/Popover.tsx';
 import { CATEGORY_ICONS, TYPE_ICONS } from './categoryIcons.ts';
 import styles from './FilterMenu.module.css';
 
@@ -51,16 +52,7 @@ export function FilterMenu({ counts, hidden, onChange }: FilterMenuProps) {
         active={hidden.size > 0}
         popoverTarget={popoverId}
       />
-      {/* The browser closes an `auto` popover on Escape and on a click outside. */}
-      <div
-        ref={popoverRef}
-        id={popoverId}
-        popover="auto"
-        role="group"
-        aria-label="Filter clips"
-        tabIndex={-1}
-        className={styles.popover}
-      >
+      <Popover ref={popoverRef} id={popoverId} label="Filter clips">
         <ul className={styles.list}>
           {GROUPS.map(({ type, categories }) => (
             <li key={type}>
@@ -86,7 +78,7 @@ export function FilterMenu({ counts, hidden, onChange }: FilterMenuProps) {
             Show all
           </button>
         )}
-      </div>
+      </Popover>
     </>
   );
 }

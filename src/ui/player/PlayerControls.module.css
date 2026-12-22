@@ -56,4 +56,8 @@
   .event {
     padding: 0 var(--space-2);
   }
+
+  .event span {
+    display: none;
+  }
 }

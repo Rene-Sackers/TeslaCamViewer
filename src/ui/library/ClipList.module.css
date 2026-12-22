@@ -46,12 +46,28 @@
   background: var(--color-surface-raised);
 }
 
-.clip[aria-pressed='true'] {
+.clip[aria-pressed='true'],
+.clip[aria-checked='true'] {
   background: color-mix(in srgb, var(--color-accent) 22%, var(--color-surface));
 }
 
 .clip:focus-visible {
   outline-offset: -2px;
+}
+
+.mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--color-text-muted);
+  border-radius: var(--radius-small);
+}
+
+.mark[data-on] {
+  border-color: transparent;
+  background: var(--color-accent-strong);
 }
 
 .thumbnail {

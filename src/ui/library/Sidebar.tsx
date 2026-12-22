@@ -1,5 +1,5 @@
-import { FolderOpen, RefreshCw } from 'lucide-react';
-import { useMemo, useState, type Ref } from 'react';
+import { ListChecks, RefreshCw } from 'lucide-react';
+import { useMemo, useState, type ReactNode, type Ref } from 'react';
 import { categorize, type CategoryId, type HiddenCategories } from '../../domain/categories.ts';
 import type { Clip } from '../../domain/clip.ts';
 import { dayKey } from '../../domain/wallTime.ts';
@@ -7,6 +7,7 @@ import { IconButton } from '../common/IconButton.tsx';
 import { Calendar } from './Calendar.tsx';
 import { ClipList, type ClipListHandle } from './ClipList.tsx';
 import { FilterMenu } from './FilterMenu.tsx';
+import { MarkingToolbar } from './MarkingToolbar.tsx';
 import styles from './Sidebar.module.css';
 
 interface SidebarProps {
@@ -18,10 +19,15 @@ interface SidebarProps {
   selectedId: string | undefined;
   onSelect(clip: Clip): void;
   onSelectDay(day: string): void;
+  /** Ids of the clips marked for deletion. Undefined while the user is not marking clips. */
+  marked: ReadonlySet<string> | undefined;
+  onMarkedChange(marked: ReadonlySet<string> | undefined): void;
+  /** Undefined where the browser cannot delete files. */
+  onDelete?: (clips: readonly Clip[]) => void;
   hiddenCategories: HiddenCategories;
   onHiddenCategoriesChange(hidden: HiddenCategories): void;
   onRefresh?: () => void;
-  onChooseFolder(): void;
+  folderMenu: ReactNode;
 }
 
 function countCategories(clips: readonly Clip[]): ReadonlyMap<CategoryId, number> {
@@ -41,10 +47,13 @@ export function Sidebar({
   selectedId,
   onSelect,
   onSelectDay,
+  marked,
+  onMarkedChange,
+  onDelete,
   hiddenCategories,
   onHiddenCategoriesChange,
   onRefresh,
-  onChooseFolder,
+  folderMenu,
 }: SidebarProps) {
   const [visibleDay, setVisibleDay] = useState<string>();
   const counts = useMemo(() => countCategories(clips), [clips]);
@@ -65,13 +74,35 @@ export function Sidebar({
         />
       </div>
       <div className={styles.toolbar}>
-        <span className={styles.count}>
-          {visibleClips.length < clips.length && `${visibleClips.length} of `}
-          {clips.length === 1 ? '1 clip' : `${clips.length} clips`}
-        </span>
-        {onRefresh && <IconButton icon={RefreshCw} label="Refresh" onClick={onRefresh} />}
-        <IconButton icon={FolderOpen} label="Choose another folder" onClick={onChooseFolder} />
-        <FilterMenu counts={counts} hidden={hiddenCategories} onChange={onHiddenCategoriesChange} />
+        {marked && onDelete ? (
+          <MarkingToolbar
+            clips={visibleClips}
+            marked={marked}
+            onMarkedChange={onMarkedChange}
+            onDelete={onDelete}
+          />
+        ) : (
+          <>
+            <span className={styles.count}>
+              {visibleClips.length < clips.length && `${visibleClips.length} of `}
+              {clips.length === 1 ? '1 clip' : `${clips.length} clips`}
+            </span>
+            {onRefresh && <IconButton icon={RefreshCw} label="Refresh" onClick={onRefresh} />}
+            {folderMenu}
+            {onDelete && visibleClips.length > 0 && (
+              <IconButton
+                icon={ListChecks}
+                label="Select clips"
+                onClick={() => onMarkedChange(new Set())}
+              />
+            )}
+            <FilterMenu
+              counts={counts}
+              hidden={hiddenCategories}
+              onChange={onHiddenCategoriesChange}
+            />
+          </>
+        )}
       </div>
       {visibleClips.length > 0 ? (
         <ClipList
@@ -80,10 +111,16 @@ export function Sidebar({
           locked={locked}
           selectedId={selectedId}
           onSelect={onSelect}
+          marked={marked}
+          onMarkedChange={onMarkedChange}
           onVisibleDayChange={setVisibleDay}
         />
       ) : (
-        <p className={styles.empty}>No clips match the filter.</p>
+        <p className={styles.empty}>
+          {clips.length > 0
+            ? 'No clips match the filter.'
+            : 'There are no clips left in this folder.'}
+        </p>
       )}
     </aside>
   );

@@ -12,6 +12,8 @@ interface CameraGridProps {
   /** The camera that saw what triggered the event. */
   triggerCamera?: CameraId;
   onMainCameraChange(camera: CameraId): void;
+  /** Whether the other cameras are shown next to the main one. */
+  showOthers: boolean;
   /** Shown on top of the main camera. */
   children?: ReactNode;
 }
@@ -38,10 +40,15 @@ export function CameraGrid({
   mainCamera,
   triggerCamera,
   onMainCameraChange,
+  showOthers,
   children,
 }: CameraGridProps) {
   return (
-    <div className={styles.grid} style={{ '--small-cameras': players.length - 1 }}>
+    <div
+      className={styles.grid}
+      data-single={!showOthers || undefined}
+      style={{ '--small-cameras': players.length - 1 }}
+    >
       {players.map((player) => (
         <CameraTile
           key={player.camera}

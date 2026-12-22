@@ -1,0 +1,42 @@
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 52px;
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  text-align: left;
+}
+
+.list button:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+}
+
+.list button:disabled {
+  cursor: default;
+}
+
+.list svg {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.name,
+.contents {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.contents {
+  color: var(--color-text-muted);
+  font-size: var(--font-small);
+}

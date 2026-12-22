@@ -1,11 +1,23 @@
 .header {
   display: flex;
+  align-items: center;
+  padding: 0 var(--space-2) 0 var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--font-small);
+}
+
+.header button {
+  flex: none;
+}
+
+.info {
+  display: flex;
+  flex: 1;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-4);
-  padding: var(--space-2) var(--space-4);
-  color: var(--color-text-muted);
-  font-size: var(--font-small);
+  min-width: 0;
+  padding: var(--space-2) 0;
 }
 
 .title {
@@ -18,25 +30,36 @@
   font-weight: 600;
 }
 
-.header a {
+.info a {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
   color: var(--color-accent);
 }
 
+/* The list is below the player here, so the icon shows a panel at the bottom. */
+@media (max-width: 900px) and (orientation: portrait) {
+  .sidebarToggle svg {
+    transform: rotate(90deg);
+  }
+}
+
 @media (max-height: 600px) {
-  .header {
+  .header button {
+    height: 30px;
+  }
+
+  .info {
     flex-wrap: nowrap;
-    padding-block: 2px;
+    padding: 2px 0;
     white-space: nowrap;
   }
 
-  .header > * {
+  .info > * {
     flex: none;
   }
 
-  .header > .place {
+  .info > .place {
     flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
