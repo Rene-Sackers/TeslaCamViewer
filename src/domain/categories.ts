@@ -1,4 +1,4 @@
-import type { Clip, ClipType } from './clip.ts';
+import { isPending, type Clip, type ClipType } from './clip.ts';
 
 export type CategoryId =
   | 'saved.manual'
@@ -78,6 +78,16 @@ export function describeClip(clip: Clip): string {
 /** Categories the user has switched off. Storing these keeps future categories visible by default. */
 export type HiddenCategories = ReadonlySet<CategoryId>;
 
+/**
+ * Leaves out clips in hidden categories. A clip whose category is not known yet only passes if all
+ * categories of its type are shown. Otherwise "select all" could mark clips the filter should hide.
+ */
 export function filterClips(clips: readonly Clip[], hidden: HiddenCategories): readonly Clip[] {
-  return hidden.size === 0 ? clips : clips.filter((clip) => !hidden.has(categorize(clip).id));
+  if (hidden.size === 0) return clips;
+  const partlyHidden = new Set(
+    CATEGORIES.filter((category) => hidden.has(category.id)).map((category) => category.type),
+  );
+  return clips.filter((clip) =>
+    isPending(clip) ? !partlyHidden.has(clip.type) : !hidden.has(categorize(clip).id),
+  );
 }

@@ -129,6 +129,18 @@ function guessType(folder: ClipFolder, event: ClipEvent | undefined): ClipType {
   return event || isEventFolderName(name) ? 'saved' : 'recent';
 }
 
+/** What the name of an event folder tells about its clip. Undefined for other folders. */
+export function pendingClip(
+  path: string,
+  readDetails: () => Promise<Clip | undefined>,
+): Clip | undefined {
+  const type = folderType(path);
+  const { name } = splitPath(path);
+  const time = isEventFolderName(name) ? parseWallTime(name) : undefined;
+  if (time === undefined || type === undefined || type === 'recent') return undefined;
+  return { id: path, type, time, segments: [], cameras: [], files: [], readDetails };
+}
+
 /** Turns one folder into clips: one per event folder, or one per uninterrupted recent drive. */
 export function clipsFromFolder(folder: ClipFolder, event?: ClipEvent): Clip[] {
   const type = folder.type ?? guessType(folder, event);

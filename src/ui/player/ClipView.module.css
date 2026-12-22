@@ -16,6 +16,17 @@
   text-align: center;
 }
 
+/* Usually over before anyone can read it. */
+.notice[data-late] {
+  animation: appear 200ms 300ms backwards;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
 .notice h3 {
   margin: var(--space-3) 0 0;
   color: var(--color-text);

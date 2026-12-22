@@ -10,7 +10,7 @@ import {
   type Ref,
 } from 'react';
 import { categorize, describeClip } from '../../domain/categories.ts';
-import { estimateDuration, type Clip } from '../../domain/clip.ts';
+import { estimateDuration, isPending, type Clip } from '../../domain/clip.ts';
 import { dayKey, formatDay, formatDuration, formatTime } from '../../domain/wallTime.ts';
 import { useLongPress } from '../common/useLongPress.ts';
 import { CATEGORY_ICONS, TYPE_ICONS } from './categoryIcons.ts';
@@ -35,6 +35,8 @@ interface ClipListProps {
   onMarkedChange(marked: ReadonlySet<string>): void;
   /** Called with the day at the top of the list while the user scrolls. */
   onVisibleDayChange(day: string): void;
+  /** Called with the ids of the clips in view while the user scrolls. */
+  onVisibleClipsChange(ids: readonly string[]): void;
 }
 
 type Row = { type: 'day'; day: string; time: number } | { type: 'clip'; clip: Clip };
@@ -65,6 +67,7 @@ export function ClipList({
   onStartMarking,
   onMarkedChange,
   onVisibleDayChange,
+  onVisibleClipsChange,
 }: ClipListProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const rows = useMemo(() => toRows(clips), [clips]);
@@ -114,6 +117,13 @@ export function ClipList({
   useEffect(() => {
     if (visibleDay) reportDay(visibleDay);
   }, [visibleDay]);
+
+  const { startIndex, endIndex } = virtualizer.range ?? { startIndex: 0, endIndex: -1 };
+  const reportClips = useEffectEvent(() => {
+    const visibleRows = rows.slice(startIndex, endIndex + 1);
+    onVisibleClipsChange(visibleRows.flatMap((row) => (row.type === 'clip' ? row.clip.id : [])));
+  });
+  useEffect(() => reportClips(), [rows, startIndex, endIndex]);
 
   return (
     <div ref={scroller} className={styles.scroller}>
@@ -193,7 +203,8 @@ function ClipRow({ clip, isLocked, isSelected, isMarked, onClick, onLongPress }:
           {isLocked && <LockKeyhole size={14} aria-label="Encrypted" />}
         </span>
         <span className={styles.meta}>
-          {formatTime(clip.time)} · {formatDuration(estimateDuration(clip))}
+          {formatTime(clip.time)}
+          {!isPending(clip) && ` · ${formatDuration(estimateDuration(clip))}`}
           {place && ` · ${place}`}
         </span>
       </span>

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { filterClips } from '../domain/categories.ts';
 import type { Clip } from '../domain/clip.ts';
 import { dayKey } from '../domain/wallTime.ts';
@@ -16,7 +16,7 @@ import styles from './Viewer.module.css';
 interface ViewerProps {
   clips: readonly Clip[];
   locked: ReadonlySet<string>;
-  /** Set while there are more clips to come. */
+  /** Set while there is more to read. */
   progress?: Progress;
   /** Undefined for folders that cannot be reopened. */
   folderId?: string;
@@ -25,6 +25,8 @@ interface ViewerProps {
   onChooseFolder(): void;
   /** Opens the picker that gives lasting access. Undefined if the browser has none. */
   onPickFolder?: () => void;
+  /** Called with the ids of the clips the user is looking at, most important first. */
+  onPreferClips(ids: readonly string[]): void;
   onRefresh?: () => void;
   /** Undefined if the browser only gave one-time access to the files. */
   onDeleteClips?: (clips: readonly Clip[]) => void;
@@ -40,6 +42,7 @@ export function Viewer({
   onOpenRecent,
   onChooseFolder,
   onPickFolder,
+  onPreferClips,
   onRefresh,
   onDeleteClips,
 }: ViewerProps) {
@@ -60,6 +63,12 @@ export function Viewer({
     clips.find((clip) => clip.id === opened?.id) ??
     visibleClips.find((clip) => opened && clip.time <= opened.time) ??
     (opened ? visibleClips.at(-1) : visibleClips[0]);
+
+  const inView = useRef<readonly string[]>([]);
+  const preferVisible = useEffectEvent(() =>
+    onPreferClips(selected ? [selected.id, ...inView.current] : inView.current),
+  );
+  useEffect(() => preferVisible(), [selected?.id]);
 
   const open = (clip: Clip) => {
     setOpened(clip);
@@ -103,6 +112,10 @@ export function Viewer({
           locked={locked}
           selectedId={selected?.id}
           onSelect={setOpened}
+          onVisibleClipsChange={(ids) => {
+            inView.current = ids;
+            onPreferClips(selected ? [selected.id, ...ids] : ids);
+          }}
           onSelectDay={(day) => opener(visibleClips.find((clip) => dayKey(clip.time) === day))?.()}
           marked={marked}
           onStartMarking={(clip) => ifDeletable(() => setMarked(new Set(clip && [clip.id])))}

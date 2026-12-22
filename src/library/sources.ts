@@ -2,6 +2,8 @@ import { isEventFolderName, isRelevantFile, splitPath } from '../domain/buildCli
 import type { SourceFile } from '../domain/clip.ts';
 import type { FolderCache } from './folderStore.ts';
 
+/** Holds no events, but can hold thousands of files. */
+const RECENT_CLIPS_NAME = 'recentclips';
 /** Deep enough to pick the drive itself, without walking through a whole computer. */
 const MAX_DEPTH = 5;
 
@@ -65,39 +67,62 @@ function eventFolder(
   };
 }
 
+/** RecentClips. Listing it can take long, so that must not hold up the events. */
+function recentFolder(
+  folder: FileSystemDirectoryHandle,
+  path: string,
+  depth: number,
+): FolderSource {
+  return {
+    path,
+    async read() {
+      const sources = await findFolders(folder, path, depth, new Map());
+      const contents = await Promise.all(sources.map((source) => source.read()));
+      return { files: contents.flatMap(({ files }) => files) };
+    },
+  };
+}
+
+async function findFolders(
+  folder: FileSystemDirectoryHandle,
+  path: string,
+  depth: number,
+  cache: FolderCache,
+): Promise<FolderSource[]> {
+  const found: FolderSource[] = [];
+  const files: SourceFile[] = [];
+  const nested: Promise<FolderSource[]>[] = [];
+  for await (const entry of folder.values()) {
+    if (entry.name.startsWith('.')) continue;
+    const entryPath = `${path}/${entry.name}`;
+    if (entry.kind === 'file') {
+      const handle = entry as FileSystemFileHandle;
+      if (isRelevantFile(handle.name)) {
+        files.push({ path: entryPath, open: () => handle.getFile() });
+      }
+      continue;
+    }
+    const subfolder = entry as FileSystemDirectoryHandle;
+    if (isEventFolderName(entry.name)) {
+      found.push(eventFolder(subfolder, entryPath, cache));
+    } else if (entry.name.toLowerCase() === RECENT_CLIPS_NAME) {
+      found.push(recentFolder(subfolder, entryPath, depth + 1));
+    } else if (depth < MAX_DEPTH) {
+      // Folders of the operating system refuse access. Those hold no clips.
+      nested.push(findFolders(subfolder, entryPath, depth + 1, cache).catch(() => []));
+    }
+  }
+  if (files.length > 0) found.push({ path, read: async () => ({ files }) });
+  return [...found, ...(await Promise.all(nested)).flat()];
+}
+
 /**
  * Finds all folders that can hold clips. Event folders are recognised by their name and not opened
  * yet, which makes this fast even with hundreds of events.
  */
-export async function foldersFromDirectory(
+export function foldersFromDirectory(
   root: FileSystemDirectoryHandle,
   cache: FolderCache,
 ): Promise<FolderSource[]> {
-  const found: FolderSource[] = [];
-
-  const visit = async (folder: FileSystemDirectoryHandle, path: string, depth: number) => {
-    const files: SourceFile[] = [];
-    const subfolders: Promise<void>[] = [];
-    for await (const entry of folder.values()) {
-      if (entry.name.startsWith('.')) continue;
-      const entryPath = `${path}/${entry.name}`;
-      if (entry.kind === 'file') {
-        const handle = entry as FileSystemFileHandle;
-        if (isRelevantFile(handle.name)) {
-          files.push({ path: entryPath, open: () => handle.getFile() });
-        }
-      } else if (isEventFolderName(entry.name)) {
-        found.push(eventFolder(entry as FileSystemDirectoryHandle, entryPath, cache));
-      } else if (depth < MAX_DEPTH) {
-        // Folders of the operating system refuse access. Those hold no clips.
-        const subfolder = visit(entry as FileSystemDirectoryHandle, entryPath, depth + 1);
-        subfolders.push(subfolder.catch(() => undefined));
-      }
-    }
-    if (files.length > 0) found.push({ path, read: async () => ({ files }) });
-    await Promise.all(subfolders);
-  };
-
-  await visit(root, root.name, 0);
-  return found;
+  return findFolders(root, root.name, 0, cache);
 }

@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Clip } from '../domain/clip.ts';
+import { isPending, type Clip } from '../domain/clip.ts';
 import { fakeSegment } from '../domain/testing.ts';
 import type { FolderCache } from './folderStore.ts';
-import { loadClips, type Progress } from './loadLibrary.ts';
+import { applyChange, loadClips, type LibraryChange, type Progress } from './loadLibrary.ts';
 import { foldersFromDirectory, type FolderSource } from './sources.ts';
 
 interface FakeFolder {
@@ -42,22 +42,27 @@ const drive = (): FakeFolder => ({
   },
 });
 
-async function load(sources: readonly FolderSource[], cache: FolderCache) {
-  const clips: Clip[] = [];
+async function load(
+  sources: readonly FolderSource[],
+  cache: FolderCache,
+  preferred: readonly string[] = [],
+) {
+  let clips: readonly Clip[] = [];
+  const changes: LibraryChange[] = [];
   let progress: Progress | undefined;
-  const report = (found: readonly Clip[], latest: Progress) => {
-    clips.push(...found);
+  const report = (change: LibraryChange, latest: Progress) => {
+    changes.push(change);
+    clips = applyChange(clips, change);
     progress = latest;
   };
-  await loadClips(sources, cache, report, new AbortController().signal);
-  // Folders are read in parallel, so the exact order is up to chance.
-  return { clips: clips.toSorted((a, b) => b.time - a.time), progress };
+  await loadClips(sources, cache, () => preferred, report, new AbortController().signal);
+  return { clips, changes, progress };
 }
 
-async function open(entries: FakeFolder, cache: FolderCache) {
+async function open(entries: FakeFolder, cache: FolderCache, preferred?: readonly string[]) {
   const reads: string[] = [];
   const sources = await foldersFromDirectory(fakeDirectory('TeslaCam', entries, reads), cache);
-  return { ...(await load(sources, cache)), reads };
+  return { ...(await load(sources, cache, preferred)), reads };
 }
 
 describe('loading a folder', () => {
@@ -67,11 +72,72 @@ describe('loading a folder', () => {
     expect(progress).toEqual({ done: 3, total: 3 });
   });
 
+  it('shows events before reading their folders', async () => {
+    const reads: string[] = [];
+    const root = fakeDirectory('TeslaCam', drive(), reads);
+    const sources = await foldersFromDirectory(root, new Map());
+    expect(reads).toEqual(['TeslaCam', 'TeslaCam/SavedClips']);
+    const { changes, clips } = await load(sources, new Map());
+    expect(changes[0]!.added.map(({ id, type }) => [id, type])).toEqual([
+      ['TeslaCam/SavedClips/2026-01-01_10-05-00', 'saved'],
+      ['TeslaCam/SavedClips/2026-01-02_10-05-00', 'saved'],
+    ]);
+    expect(changes[0]!.added.every(isPending)).toBe(true);
+    expect(clips.some(isPending)).toBe(false);
+  });
+
+  it('reads the clips the user is looking at first', async () => {
+    const entries: FakeFolder = { SavedClips: {} };
+    const pathOf = (day: number) => `TeslaCam/SavedClips/2026-01-${day}_10-05-00`;
+    for (let day = 10; day < 31; day++) {
+      const video = { [`2026-01-${day}_10-04-00-front.mp4`]: '' };
+      (entries.SavedClips as FakeFolder)[`2026-01-${day}_10-05-00`] = video;
+    }
+    const { reads } = await open(entries, new Map(), [pathOf(12), pathOf(20)]);
+    expect(reads.slice(2, 5)).toEqual([pathOf(12), pathOf(20), pathOf(30)]);
+  });
+
+  it('drops event folders without videos', async () => {
+    const entries = drive();
+    (entries.SavedClips as FakeFolder)['2026-01-04_10-05-00'] = { 'event.json': event('Empty') };
+    const { changes, clips } = await open(entries, new Map());
+    expect(changes[0]!.added).toHaveLength(3);
+    expect(clips).toHaveLength(3);
+    expect(clips.some(isPending)).toBe(false);
+  });
+
+  it('does not bring back a clip that was deleted before it was read', async () => {
+    const sources = await foldersFromDirectory(fakeDirectory('TeslaCam', drive(), []), new Map());
+    const { changes } = await load(sources, new Map());
+    const [first, ...others] = changes;
+    let clips = applyChange([], first!).filter((clip) => !clip.id.includes('2026-01-02'));
+    for (const change of others) clips = [...applyChange(clips, change)];
+    expect(clips.map((clip) => clip.event?.city ?? clip.type)).toEqual(['recent', 'Old']);
+  });
+
+  it('knows the files of a clip that is deleted before it was read', async () => {
+    const reads: string[] = [];
+    const sources = await foldersFromDirectory(
+      fakeDirectory('TeslaCam', drive(), reads),
+      new Map(),
+    );
+    const { changes } = await load(sources, new Map());
+    const readBefore = reads.length;
+    const details = await changes[0]!.added[0]!.readDetails!();
+    expect(details!.files).toHaveLength(2);
+    expect(reads).toHaveLength(readBefore);
+  });
+
   it('does not read known event folders again', async () => {
     const cache: FolderCache = new Map();
     const first = await open(drive(), cache);
     const second = await open(drive(), cache);
-    expect(second.reads).toEqual(['TeslaCam', 'TeslaCam/RecentClips', 'TeslaCam/SavedClips']);
+    expect(second.reads.toSorted()).toEqual([
+      'TeslaCam',
+      'TeslaCam/RecentClips',
+      'TeslaCam/SavedClips',
+    ]);
+    expect(second.changes[0]!.added.some(isPending)).toBe(false);
     expect(second.clips.map((clip) => clip.event)).toEqual(first.clips.map((clip) => clip.event));
   });
 

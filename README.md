@@ -29,8 +29,8 @@ to the files once, so there you choose the folder on every visit and cannot dele
 
 To delete several clips, press _Select_ above the list, or press and hold a clip.
 
-The first time, the app reads the whole folder, newest clips first. After that it only reads what is
-new. If you changed files inside an event folder yourself, press _Read the folder again_.
+The list of events appears first, based on the names of their folders. The app then reads what is in
+them, starting with the clips you are looking at. The next time it only reads what is new. If you changed files inside an event folder yourself, press _Read the folder again_.
 
 Deleted clips do not go to the recycle bin. Files in an event folder that the app does not know are
 left alone.

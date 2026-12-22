@@ -38,6 +38,12 @@ describe('categories', () => {
     expect(filterClips([honk, unknown], new Set(['saved.other']))).toEqual([honk]);
   });
 
+  it('hides clips of an unknown category while part of their type is hidden', () => {
+    const pending: Clip = { ...clip('sentry'), readDetails: async () => undefined };
+    expect(filterClips([pending], new Set(['sentry.object']))).toEqual([]);
+    expect(filterClips([pending], new Set(['saved.honk']))).toEqual([pending]);
+  });
+
   it('describes unknown reasons in the words of the car', () => {
     expect(describeClip(clip('sentry', 'something_new'))).toBe('Something new');
     expect(describeClip(clip('sentry'))).toBe('Sentry');

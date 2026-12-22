@@ -1,7 +1,7 @@
 import { RefreshCw } from 'lucide-react';
 import { useMemo, useState, type ReactNode, type Ref } from 'react';
 import { categorize, type CategoryId, type HiddenCategories } from '../../domain/categories.ts';
-import type { Clip } from '../../domain/clip.ts';
+import { isPending, type Clip } from '../../domain/clip.ts';
 import { dayKey } from '../../domain/wallTime.ts';
 import type { Progress } from '../../library/loadLibrary.ts';
 import { IconButton } from '../common/IconButton.tsx';
@@ -21,6 +21,8 @@ interface SidebarProps {
   locked: ReadonlySet<string>;
   selectedId: string | undefined;
   onSelect(clip: Clip): void;
+  /** Called with the ids of the clips in view while the user scrolls. */
+  onVisibleClipsChange(ids: readonly string[]): void;
   onSelectDay(day: string): void;
   /** Ids of the clips marked for deletion. Undefined while the user is not marking clips. */
   marked: ReadonlySet<string> | undefined;
@@ -30,7 +32,7 @@ interface SidebarProps {
   onDelete(clips: readonly Clip[]): void;
   hiddenCategories: HiddenCategories;
   onHiddenCategoriesChange(hidden: HiddenCategories): void;
-  /** Set while there are more clips to come. */
+  /** Set while there is more to read. */
   progress?: Progress;
   onRefresh?: () => void;
   folderMenu: ReactNode;
@@ -39,10 +41,16 @@ interface SidebarProps {
 function countCategories(clips: readonly Clip[]): ReadonlyMap<CategoryId, number> {
   const counts = new Map<CategoryId, number>();
   for (const clip of clips) {
+    if (isPending(clip)) continue;
     const { id } = categorize(clip);
     counts.set(id, (counts.get(id) ?? 0) + 1);
   }
   return counts;
+}
+
+function emptyMessage(hasHiddenClips: boolean, isReading: boolean): string {
+  if (isReading) return 'Looking for clips that match the filter…';
+  return hasHiddenClips ? 'No clips match the filter.' : 'There are no clips left in this folder.';
 }
 
 export function Sidebar({
@@ -52,6 +60,7 @@ export function Sidebar({
   locked,
   selectedId,
   onSelect,
+  onVisibleClipsChange,
   onSelectDay,
   marked,
   onStartMarking,
@@ -131,13 +140,10 @@ export function Sidebar({
           onStartMarking={onStartMarking}
           onMarkedChange={onMarkedChange}
           onVisibleDayChange={setVisibleDay}
+          onVisibleClipsChange={onVisibleClipsChange}
         />
       ) : (
-        <p className={styles.empty}>
-          {clips.length > 0
-            ? 'No clips match the filter.'
-            : 'There are no clips left in this folder.'}
-        </p>
+        <p className={styles.empty}>{emptyMessage(clips.length > 0, progress !== undefined)}</p>
       )}
     </aside>
   );

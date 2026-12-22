@@ -1,6 +1,6 @@
 import { LockKeyhole, TriangleAlert, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import type { Clip } from '../../domain/clip.ts';
+import { isPending, type Clip } from '../../domain/clip.ts';
 import { useTimeline } from '../../player/useTimeline.ts';
 import type { Settings } from '../../settings.ts';
 import { ClipHeader } from './ClipHeader.tsx';
@@ -31,7 +31,20 @@ export function ClipView({ isLocked, ...props }: ClipViewProps) {
   );
 }
 
-function UnlockedClip(props: Omit<ClipViewProps, 'isLocked'>) {
+type UnlockedClipProps = Omit<ClipViewProps, 'isLocked'>;
+
+function UnlockedClip(props: UnlockedClipProps) {
+  if (isPending(props.clip)) {
+    return (
+      <div className={styles.notice} data-late>
+        <p role="status">Reading this clip…</p>
+      </div>
+    );
+  }
+  return <CompleteClip {...props} />;
+}
+
+function CompleteClip(props: UnlockedClipProps) {
   const state = useTimeline(props.clip);
   switch (state.status) {
     case 'loading':

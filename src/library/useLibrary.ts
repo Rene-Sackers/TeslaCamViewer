@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Clip } from '../domain/clip.ts';
+import { forEachLimited } from '../concurrency.ts';
+import { isPending, type Clip } from '../domain/clip.ts';
 import { deleteClips } from './deleteClips.ts';
 import {
   identifyFolder,
@@ -10,7 +11,7 @@ import {
   type FolderCache,
   type RecentFolder,
 } from './folderStore.ts';
-import { findLockedClips, loadClips, type Progress } from './loadLibrary.ts';
+import { applyChange, findLockedClips, loadClips, type Progress } from './loadLibrary.ts';
 import { foldersFromDirectory, foldersFromFileList, type FolderSource } from './sources.ts';
 
 /** A folder the browser gave lasting access to. */
@@ -24,7 +25,7 @@ interface ReadyState {
   status: 'ready';
   clips: readonly Clip[];
   locked: ReadonlySet<string>;
-  /** Set while there are more clips to come. */
+  /** Set while there is more to read. */
   progress?: Progress;
   /** Undefined if the browser only gave one-time access to the files. */
   folder?: OpenFolder;
@@ -51,6 +52,8 @@ export interface Library {
   openFiles(files: Iterable<File>): Promise<void>;
   /** Reads everything in the folder again. Undefined if the browser only gave one-time access. */
   refresh?: () => Promise<void>;
+  /** Has these clips read before the others, in this order. */
+  preferClips(ids: readonly string[]): void;
   /** Permanently deletes clips. Undefined if the browser only gave one-time access. */
   deleteClips?: (clips: readonly Clip[]) => Promise<void>;
 }
@@ -62,6 +65,7 @@ const NO_WRITE_ACCESS = 'Nothing was deleted, because the browser has no permiss
 
 /** What was found so far is saved this often, for when the user leaves before the end. */
 const SAVE_INTERVAL_MS = 5000;
+const PARALLEL_FOLDERS = 16;
 
 function isCancelled(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError';
@@ -93,11 +97,27 @@ function withClips(
       : state;
 }
 
+/** Finds out which files belong to clips that have not been read yet. */
+async function completeClips(clips: readonly Clip[]) {
+  const complete = clips.filter((clip) => !isPending(clip));
+  let unreadable = 0;
+  await forEachLimited(clips.filter(isPending), PARALLEL_FOLDERS, async (clip) => {
+    try {
+      const details = await clip.readDetails!();
+      if (details) complete.push(details);
+    } catch {
+      unreadable++;
+    }
+  });
+  return { complete, unreadable };
+}
+
 export function useLibrary(): Library {
   const [state, setState] = useState<LibraryState>({ status: 'empty' });
   const [notice, setNotice] = useState<string>();
   const [recentFolders, setRecentFolders] = useState<readonly RecentFolder[]>([]);
   const activeLoad = useRef<AbortController | undefined>(undefined);
+  const preferred = useRef<readonly string[]>([]);
 
   useEffect(() => {
     void recallFolders().then(setRecentFolders);
@@ -126,27 +146,25 @@ export function useLibrary(): Library {
         const { sources, folder } = await find();
         const cache = folder?.cache ?? new Map();
         const save = async () => folder && saveCache(folder.id, cache);
-        const clips: Clip[] = [];
+        let clips: readonly Clip[] = [];
         let lastSave = performance.now();
 
+        preferred.current = [];
         await loadClips(
           sources,
           cache,
-          (found, progress) => {
-            clips.push(...found);
-            if (clips.length === 0) return;
-            // Clips are added to those on screen, because some may have been deleted by now.
-            update((current) =>
-              current.status === 'ready'
-                ? { ...current, clips: newestFirst([...current.clips, ...found]), progress }
-                : {
-                    status: 'ready',
-                    clips: newestFirst(found),
-                    locked: new Set(),
-                    progress,
-                    folder,
-                  },
-            );
+          () => preferred.current,
+          (change, progress) => {
+            clips = applyChange(clips, change);
+            const firstClips = clips;
+            // Changes are applied to what is on screen, because clips may have been deleted by now.
+            update((current) => {
+              if (current.status === 'ready') {
+                return { ...current, clips: applyChange(current.clips, change), progress };
+              }
+              if (firstClips.length === 0) return current;
+              return { status: 'ready', clips: firstClips, locked: new Set(), progress, folder };
+            });
             if (performance.now() - lastSave > SAVE_INTERVAL_MS) {
               lastSave = performance.now();
               void save();
@@ -166,7 +184,7 @@ export function useLibrary(): Library {
         update(stopLoading);
         await save();
 
-        const locked = await findLockedClips(newestFirst(clips), cache, signal);
+        const locked = await findLockedClips(clips, cache, signal);
         update((current) => (current.status === 'ready' ? { ...current, locked } : current));
         await save();
       } catch (error) {
@@ -226,12 +244,14 @@ export function useLibrary(): Library {
     setState(withClips(folder, (current) => current.filter((clip) => !ids.has(clip.id))));
     setNotice(clips.length === 1 ? 'Deleting the clip…' : `Deleting ${clips.length} clips…`);
 
+    const { complete, unreadable } = await completeClips(clips);
     // The folder can stay behind with other files, or with some of its videos.
     for (const id of ids) folder.cache.delete(id);
     await saveCache(folder.id, folder.cache);
 
-    const failed = await deleteClips(folder.handle, clips);
-    const restored = clips.filter((clip) => failed.has(clip.id));
+    const failed = await deleteClips(folder.handle, complete);
+    const restored = complete.filter((clip) => failed.has(clip.id));
+    const failedCount = failed.size + unreadable;
     setState(
       withClips(folder, (current) => {
         // A refresh in the meantime can have found clips that were still being deleted.
@@ -240,9 +260,9 @@ export function useLibrary(): Library {
       }),
     );
     setNotice(
-      failed.size === 0
+      failedCount === 0
         ? undefined
-        : `${failed.size} of ${clips.length} could not be deleted. Is the drive read-only or unplugged?`,
+        : `${failedCount} of ${clips.length} could not be deleted. Is the drive read-only or unplugged?`,
     );
   }, []);
 
@@ -264,6 +284,9 @@ export function useLibrary(): Library {
     pickFolder: 'showDirectoryPicker' in window ? pickFolder : undefined,
     openFiles,
     refresh: folder && (() => openDirectory(folder.handle, true)),
+    preferClips: (ids) => {
+      preferred.current = ids;
+    },
     deleteClips: folder && ((unwanted) => deleteFrom(folder, unwanted)),
   };
 }

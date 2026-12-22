@@ -31,6 +31,16 @@ export interface Clip {
   thumbnail?: SourceFile;
   /** Everything that belongs to this clip only, and goes when it is deleted. */
   files: readonly SourceFile[];
+  /**
+   * Set while only the name of the event folder is known. Reads the folder and returns the complete
+   * clip, or nothing if there are no videos in it.
+   */
+  readDetails?: () => Promise<Clip | undefined>;
+}
+
+/** Whether the videos and the event of this clip are still unknown. */
+export function isPending(clip: Clip): boolean {
+  return clip.readDetails !== undefined;
 }
 
 /** Length of a full segment, used until the real duration has been read from the files. */

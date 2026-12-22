@@ -1,5 +1,5 @@
 import { describeClip } from '../../domain/categories.ts';
-import type { Clip } from '../../domain/clip.ts';
+import { isPending, type Clip } from '../../domain/clip.ts';
 import { formatDay, formatTime } from '../../domain/wallTime.ts';
 import { ConfirmDialog } from '../common/ConfirmDialog.tsx';
 
@@ -13,6 +13,8 @@ export function DeleteDialog({ clips, onConfirm, onCancel }: DeleteDialogProps) 
   const [first] = clips;
   if (!first) return null;
   const isSingle = clips.length === 1;
+  /** Clips that have not been read yet have an unknown number of files. */
+  const isCountKnown = !clips.some(isPending);
   const fileCount = clips.reduce((sum, clip) => sum + clip.files.length, 0);
 
   return (
@@ -29,8 +31,9 @@ export function DeleteDialog({ clips, onConfirm, onCancel }: DeleteDialogProps) 
         </p>
       )}
       <p>
-        {fileCount === 1 ? '1 file' : `${fileCount} files`} will be removed from the drive. They do
-        not go to the recycle bin, so this cannot be undone.
+        {!isCountKnown && 'All their files'}
+        {isCountKnown && (fileCount === 1 ? '1 file' : `${fileCount} files`)} will be removed from
+        the drive. They do not go to the recycle bin, so this cannot be undone.
       </p>
     </ConfirmDialog>
   );
