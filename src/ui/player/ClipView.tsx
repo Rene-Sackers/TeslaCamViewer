@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { isPending, type Clip } from '../../domain/clip.ts';
 import { useTimeline } from '../../player/useTimeline.ts';
 import type { Settings } from '../../settings.ts';
+import { CopyReportButton } from '../common/CopyReportButton.tsx';
 import { ClipHeader } from './ClipHeader.tsx';
 import { ClipPlayer } from './ClipPlayer.tsx';
 import styles from './ClipView.module.css';
@@ -54,9 +55,10 @@ function CompleteClip(props: UnlockedClipProps) {
       return <LockedNotice />;
     case 'unreadable':
       return (
-        <Notice icon={TriangleAlert} title="This clip cannot be read">
+        <Notice icon={TriangleAlert} title="This clip cannot be read" action={<CopyReportButton />}>
           The files are damaged or no longer available. This can happen when the drive is unplugged
           while the car is still recording.
+          {state.reason && ` The browser says: ${state.reason}`}
         </Notice>
       );
     case 'ready':
@@ -78,14 +80,16 @@ interface NoticeProps {
   icon: LucideIcon;
   title: string;
   children: ReactNode;
+  action?: ReactNode;
 }
 
-function Notice({ icon: Icon, title, children }: NoticeProps) {
+function Notice({ icon: Icon, title, children, action }: NoticeProps) {
   return (
     <div className={styles.notice}>
       <Icon aria-hidden size={40} />
       <h3>{title}</h3>
       <p>{children}</p>
+      {action}
     </div>
   );
 }

@@ -57,6 +57,9 @@ when you delete a clip. The published build also has a content security
 policy that blocks requests to other servers. "Open in maps" is a normal link: following it shows the
 location of the event to OpenStreetMap.
 
+If something does not work, _Copy technical details_ in the folder menu copies a short log of steps,
+timings and errors. It holds no file names or places, and only leaves the device if you share it.
+
 ## Hosting
 
 `npm run build` writes the site to `dist`. All paths are relative, so it works at the root of a domain

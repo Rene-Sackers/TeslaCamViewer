@@ -3,7 +3,7 @@ import { isPending, type Clip } from '../domain/clip.ts';
 import { fakeSegment } from '../domain/testing.ts';
 import type { FolderCache } from './folderStore.ts';
 import { applyChange, loadClips, type LibraryChange, type Progress } from './loadLibrary.ts';
-import { foldersFromDirectory, type FolderSource } from './sources.ts';
+import { foldersFromDirectory, rememberedFolder, type FolderSource } from './sources.ts';
 
 interface FakeFolder {
   [name: string]: FakeFolder | string;
@@ -29,7 +29,6 @@ function fakeDirectory(name: string, entries: FakeFolder, reads: string[], path 
         else yield fakeDirectory(child, content, reads, `${path}/${child}`);
       }
     },
-    getFileHandle: async (child: string) => file(child),
   } as unknown as FileSystemDirectoryHandle;
 }
 
@@ -43,10 +42,15 @@ const drive = (): FakeFolder => ({
 });
 
 async function load(
-  sources: readonly FolderSource[],
+  present: readonly FolderSource[],
   cache: FolderCache,
   preferred: readonly string[] = [],
 ) {
+  const findFolder = async (path: string) =>
+    present.find((source) => source.path === path)!.directory!;
+  const remembered = Array.from(cache, ([path, known]) =>
+    rememberedFolder(path, known, findFolder),
+  );
   let clips: readonly Clip[] = [];
   const changes: LibraryChange[] = [];
   let progress: Progress | undefined;
@@ -55,13 +59,19 @@ async function load(
     clips = applyChange(clips, change);
     progress = latest;
   };
-  await loadClips(sources, cache, () => preferred, report, new AbortController().signal);
+  await loadClips(
+    { remembered, present: Promise.resolve(present) },
+    cache,
+    () => preferred,
+    report,
+    new AbortController().signal,
+  );
   return { clips, changes, progress };
 }
 
 async function open(entries: FakeFolder, cache: FolderCache, preferred?: readonly string[]) {
   const reads: string[] = [];
-  const sources = await foldersFromDirectory(fakeDirectory('TeslaCam', entries, reads), cache);
+  const sources = await foldersFromDirectory(fakeDirectory('TeslaCam', entries, reads));
   return { ...(await load(sources, cache, preferred)), reads };
 }
 
@@ -75,7 +85,7 @@ describe('loading a folder', () => {
   it('shows events before reading their folders', async () => {
     const reads: string[] = [];
     const root = fakeDirectory('TeslaCam', drive(), reads);
-    const sources = await foldersFromDirectory(root, new Map());
+    const sources = await foldersFromDirectory(root);
     expect(reads).toEqual(['TeslaCam', 'TeslaCam/SavedClips']);
     const { changes, clips } = await load(sources, new Map());
     expect(changes[0]!.added.map(({ id, type }) => [id, type])).toEqual([
@@ -107,7 +117,7 @@ describe('loading a folder', () => {
   });
 
   it('does not bring back a clip that was deleted before it was read', async () => {
-    const sources = await foldersFromDirectory(fakeDirectory('TeslaCam', drive(), []), new Map());
+    const sources = await foldersFromDirectory(fakeDirectory('TeslaCam', drive(), []));
     const { changes } = await load(sources, new Map());
     const [first, ...others] = changes;
     let clips = applyChange([], first!).filter((clip) => !clip.id.includes('2026-01-02'));
@@ -117,10 +127,7 @@ describe('loading a folder', () => {
 
   it('knows the files of a clip that is deleted before it was read', async () => {
     const reads: string[] = [];
-    const sources = await foldersFromDirectory(
-      fakeDirectory('TeslaCam', drive(), reads),
-      new Map(),
-    );
+    const sources = await foldersFromDirectory(fakeDirectory('TeslaCam', drive(), reads));
     const { changes } = await load(sources, new Map());
     const readBefore = reads.length;
     const details = await changes[0]!.added[0]!.readDetails!();
@@ -132,21 +139,49 @@ describe('loading a folder', () => {
     const cache: FolderCache = new Map();
     const first = await open(drive(), cache);
     const second = await open(drive(), cache);
-    expect(second.reads.toSorted()).toEqual([
-      'TeslaCam',
-      'TeslaCam/RecentClips',
-      'TeslaCam/SavedClips',
-    ]);
-    expect(second.changes[0]!.added.some(isPending)).toBe(false);
+    expect(second.reads).toEqual(['TeslaCam', 'TeslaCam/SavedClips', 'TeslaCam/RecentClips']);
+    expect(second.changes[0]!.added.map((clip) => clip.event?.city)).toEqual(
+      expect.arrayContaining(['New', 'Old']),
+    );
     expect(second.clips.map((clip) => clip.event)).toEqual(first.clips.map((clip) => clip.event));
   });
 
-  it('opens the videos of a known event folder', async () => {
+  it('lists a known event folder once to open all its videos', async () => {
     const cache: FolderCache = new Map();
     await open(drive(), cache);
-    const { clips } = await open(drive(), cache);
-    const video = clips[1]!.segments[0]!.cameras.get('front')!;
-    expect((await video.open()).name).toBe('2026-01-02_10-04-00-front.mp4');
+    const { clips, reads } = await open(drive(), cache);
+    reads.length = 0;
+    const [video, event] = await Promise.all(clips[1]!.files.map((file) => file.open()));
+    expect([video!.name, event!.name]).toEqual(['2026-01-02_10-04-00-front.mp4', 'event.json']);
+    expect(reads).toEqual([
+      'TeslaCam/SavedClips/2026-01-02_10-05-00',
+      'TeslaCam/SavedClips/2026-01-02_10-05-00/2026-01-02_10-04-00-front.mp4',
+      'TeslaCam/SavedClips/2026-01-02_10-05-00/event.json',
+    ]);
+  });
+
+  it('forgets known event folders that are gone', async () => {
+    const cache: FolderCache = new Map();
+    await open(drive(), cache);
+    const entries = drive();
+    delete (entries.SavedClips as FakeFolder)['2026-01-01_10-05-00'];
+    const { clips } = await open(entries, cache);
+    expect(clips.map((clip) => clip.event?.city ?? clip.type)).toEqual(['recent', 'New']);
+    expect(cache.size).toBe(1);
+  });
+
+  it('leaves unrelated folders on the drive for last', async () => {
+    const reads: string[] = [];
+    const entries: FakeFolder = {
+      Archive: { '2025-01-01_10-05-00': { '2025-01-01_10-04-00-front.mp4': '' } },
+      TeslaCam: drive(),
+    };
+    const sources = await foldersFromDirectory(fakeDirectory('Drive', entries, reads));
+    expect(reads).toEqual(['Drive', 'Drive/TeslaCam', 'Drive/TeslaCam/SavedClips']);
+    const { clips } = await load(sources, new Map());
+    expect(clips).toHaveLength(4);
+    const newestEvent = 'Drive/TeslaCam/SavedClips/2026-01-02_10-05-00';
+    expect(reads.indexOf('Drive/Archive')).toBeGreaterThan(reads.indexOf(newestEvent));
   });
 
   it('finds new event folders next to known ones', async () => {
@@ -186,7 +221,7 @@ describe('loading a folder', () => {
       path: 'TeslaCam/SavedClips/2026-01-05_10-05-00',
       read: async () => Promise.reject(new Error('unplugged')),
     };
-    const sources = await foldersFromDirectory(fakeDirectory('TeslaCam', drive(), []), new Map());
+    const sources = await foldersFromDirectory(fakeDirectory('TeslaCam', drive(), []));
     const { clips, progress } = await load([broken, ...sources], new Map());
     expect(clips).toHaveLength(3);
     expect(progress?.done).toBe(4);

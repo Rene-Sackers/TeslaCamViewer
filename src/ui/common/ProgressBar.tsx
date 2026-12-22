@@ -12,7 +12,7 @@ export function ProgressBar({ label, progress }: ProgressBarProps) {
     <progress
       className={styles.bar}
       aria-label={label}
-      value={progress?.done}
+      value={progress?.total === undefined ? undefined : progress.done}
       max={progress?.total}
     />
   );

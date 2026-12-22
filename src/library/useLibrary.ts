@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { forEachLimited } from '../concurrency.ts';
 import { isPending, type Clip } from '../domain/clip.ts';
+import { describeError, logged, logStep } from '../diagnostics.ts';
 import { deleteClips } from './deleteClips.ts';
 import {
   identifyFolder,
@@ -11,8 +12,14 @@ import {
   type FolderCache,
   type RecentFolder,
 } from './folderStore.ts';
-import { applyChange, findLockedClips, loadClips, type Progress } from './loadLibrary.ts';
-import { foldersFromDirectory, foldersFromFileList, type FolderSource } from './sources.ts';
+import {
+  applyChange,
+  findLockedClips,
+  loadClips,
+  type FoundFolders,
+  type Progress,
+} from './loadLibrary.ts';
+import { foldersFromDirectory, foldersFromFileList, rememberedFolder } from './sources.ts';
 
 /** A folder the browser gave lasting access to. */
 interface OpenFolder {
@@ -126,10 +133,7 @@ export function useLibrary(): Library {
 
   /** `find` runs after the screen shows that something is happening. */
   const load = useCallback(
-    async (
-      find: () => Promise<{ sources: FolderSource[]; folder?: OpenFolder }>,
-      isRefresh = false,
-    ) => {
+    async (find: () => Promise<FoundFolders & { folder?: OpenFolder }>, isRefresh = false) => {
       activeLoad.current?.abort();
       const loading = new AbortController();
       activeLoad.current = loading;
@@ -143,7 +147,7 @@ export function useLibrary(): Library {
       setNotice(undefined);
       update(startLoading);
       try {
-        const { sources, folder } = await find();
+        const { folder, ...found } = await find();
         const cache = folder?.cache ?? new Map();
         const save = async () => folder && saveCache(folder.id, cache);
         let clips: readonly Clip[] = [];
@@ -151,7 +155,7 @@ export function useLibrary(): Library {
 
         preferred.current = [];
         await loadClips(
-          sources,
+          found,
           cache,
           () => preferred.current,
           (change, progress) => {
@@ -189,6 +193,7 @@ export function useLibrary(): Library {
         await save();
       } catch (error) {
         console.error(error);
+        logStep(`Opening the folder failed, ${describeError(error)}`);
         if (signal.aborted) return;
         setNotice(UNREADABLE);
         update(stopLoading);
@@ -200,13 +205,20 @@ export function useLibrary(): Library {
   const openDirectory = useCallback(
     (handle: FileSystemDirectoryHandle, isRefresh = false) =>
       load(async () => {
-        const id = await identifyFolder(handle);
-        const cache: FolderCache = isRefresh ? new Map() : await loadCache(id);
-        const sources = await foldersFromDirectory(handle, cache);
-        // Forgets folders that are no longer there.
-        const paths = new Set(sources.map((source) => source.path));
-        for (const path of cache.keys()) if (!paths.has(path)) cache.delete(path);
-        return { sources, folder: { id, handle, cache } };
+        const id = await logged('Recognise the folder', identifyFolder(handle));
+        const cache: FolderCache = isRefresh
+          ? new Map()
+          : await logged('Load what is remembered', loadCache(id), ({ size }) => `${size} folders`);
+        const present = foldersFromDirectory(handle);
+        const findFolder = async (path: string) => {
+          const directory = (await present).find((source) => source.path === path)?.directory;
+          if (!directory) throw new DOMException('The folder is gone.', 'NotFoundError');
+          return directory;
+        };
+        const remembered = Array.from(cache, ([path, known]) =>
+          rememberedFolder(path, known, findFolder),
+        );
+        return { remembered, present, folder: { id, handle, cache } };
       }, isRefresh),
     [load],
   );
@@ -230,7 +242,8 @@ export function useLibrary(): Library {
   );
 
   const openFiles = useCallback(
-    (files: Iterable<File>) => load(async () => ({ sources: foldersFromFileList(files) })),
+    (files: Iterable<File>) =>
+      load(async () => ({ remembered: [], present: Promise.resolve(foldersFromFileList(files)) })),
     [load],
   );
 

@@ -9,16 +9,19 @@ import {
 import { isPending, type Clip, type SourceFile } from '../domain/clip.ts';
 import { parseEvent } from '../domain/event.ts';
 import { isPlayableMp4 } from '../media/mp4File.ts';
+import { describeError, logged, logStep } from '../diagnostics.ts';
 import type { FolderCache } from './folderStore.ts';
 import type { FolderSource } from './sources.ts';
 
-const PARALLEL_FILES = 16;
+/** Browsers handle these one by one. A long queue would delay the clip the user opens. */
+const PARALLEL_FILES = 4;
 /** Showing every single clip as it comes in would make the page slow. */
 const REPORT_INTERVAL_MS = 200;
 
 export interface Progress {
   done: number;
-  total: number;
+  /** Undefined while the drive is still being searched. */
+  total?: number;
 }
 
 async function readText(file: SourceFile | undefined): Promise<string | undefined> {
@@ -49,26 +52,33 @@ async function readFolder(source: FolderSource, cache: FolderCache): Promise<Cli
   return clips;
 }
 
-/** Newest first. RecentClips comes before all events, whose folders are named after their time. */
-function byNewest(a: FolderSource, b: FolderSource): number {
+/** Events first, newest first. Other folders keep their order. */
+function byImportance(a: FolderSource, b: FolderSource): number {
   const [nameA, nameB] = [splitPath(a.path).name, splitPath(b.path).name];
-  return nameA < nameB ? 1 : nameA > nameB ? -1 : 0;
+  const [isEventA, isEventB] = [isEventFolderName(nameA), isEventFolderName(nameB)];
+  if (isEventA !== isEventB) return isEventA ? -1 : 1;
+  if (!isEventA || nameA === nameB) return 0;
+  return nameA < nameB ? 1 : -1;
 }
 
 export interface LibraryChange {
   added: readonly Clip[];
   /** Complete versions of pending clips by id. Undefined if there turned out to be no videos. */
   completed: ReadonlyMap<string, Clip | undefined>;
+  /** Ids of remembered clips that are no longer on the drive. */
+  removed: ReadonlySet<string>;
 }
 
 /** Returns the clips after a change, newest first. Clips deleted in the meantime stay away. */
 export function applyChange(
   clips: readonly Clip[],
-  { added, completed }: LibraryChange,
+  { added, completed, removed }: LibraryChange,
 ): readonly Clip[] {
-  const updated = clips.flatMap((clip) =>
-    isPending(clip) && completed.has(clip.id) ? (completed.get(clip.id) ?? []) : clip,
-  );
+  const updated = clips
+    .filter((clip) => !removed.has(clip.id))
+    .flatMap((clip) =>
+      isPending(clip) && completed.has(clip.id) ? (completed.get(clip.id) ?? []) : clip,
+    );
   return [...updated, ...added].toSorted((a, b) => b.time - a.time);
 }
 
@@ -77,7 +87,7 @@ function* inReadingOrder(
   sources: readonly FolderSource[],
   getPreferred: () => readonly string[],
 ): Generator<FolderSource> {
-  const waiting = new Map(sources.toSorted(byNewest).map((source) => [source.path, source]));
+  const waiting = new Map(sources.toSorted(byImportance).map((source) => [source.path, source]));
   while (waiting.size > 0) {
     const preferred = getPreferred().find((path) => waiting.has(path));
     const path = preferred ?? waiting.keys().next().value!;
@@ -92,46 +102,69 @@ function once<T>(task: () => Promise<T>): () => Promise<T> {
   return () => (result ??= task());
 }
 
+export interface FoundFolders {
+  /** Event folders from an earlier visit, which can be shown without reading anything. */
+  remembered: readonly FolderSource[];
+  /** All folders that are there now. */
+  present: Promise<readonly FolderSource[]>;
+}
+
 /**
- * Reports all events right away with what the names of their folders tell, and then reads the
- * folders to complete them. Starts with the ids from `getPreferred`, followed by the newest.
+ * Reports remembered clips right away. Once the folders have been found, it reports new events with
+ * what the names of their folders tell, and then reads those folders to complete them. Starts with
+ * the ids from `getPreferred`, followed by the newest.
  */
 export async function loadClips(
-  sources: readonly FolderSource[],
+  { remembered, present }: FoundFolders,
   cache: FolderCache,
   getPreferred: () => readonly string[],
   onProgress: (change: LibraryChange, progress: Progress) => void,
   signal: AbortSignal,
 ): Promise<void> {
-  const isKnown = (source: FolderSource) => cache.has(source.path);
-  const known = sources.filter(isKnown);
-  const unknown = sources.filter((source) => !isKnown(source));
-
-  // Nothing has to be read from the drive for these.
-  let added = (await Promise.all(known.map((source) => readFolder(source, cache)))).flat();
+  let added: Clip[] = [];
   let completed = new Map<string, Clip | undefined>();
-  let done = known.length;
+  let removed = new Set<string>();
+  const progress: Progress = { done: 0 };
   let lastReport = 0;
   const report = () => {
-    onProgress({ added, completed }, { done, total: sources.length });
+    onProgress({ added, completed, removed }, { ...progress });
     added = [];
     completed = new Map();
+    removed = new Set();
     lastReport = performance.now();
   };
 
+  if (remembered.length > 0) {
+    added = (await Promise.all(remembered.map((source) => readFolder(source, cache)))).flat();
+    logStep(`Remembered ${added.length} clips`);
+    report();
+  }
+
+  const sources = await present;
+  const paths = new Set(sources.map((source) => source.path));
+  const rememberedPaths = new Set(remembered.map((source) => source.path));
+  removed = rememberedPaths.difference(paths);
+  for (const path of removed) cache.delete(path);
+
+  // This leaves out clips that were deleted in the meantime, because those were remembered.
+  const unread = sources.filter((source) => !rememberedPaths.has(source.path));
   const pending = new Map<string, Clip>();
-  for (const source of unknown) {
+  for (const source of unread) {
     const readDetails = once(async () => (await readFolder(source, cache))[0]);
     const clip = pendingClip(source.path, readDetails);
     if (clip) pending.set(source.path, clip);
   }
   added.push(...pending.values());
+  progress.done = sources.length - unread.length;
+  progress.total = sources.length;
   report();
 
-  await forEachLimited(
-    inReadingOrder(unknown, getPreferred),
+  let slowest = 0;
+  const readAll = forEachLimited(
+    inReadingOrder(unread, getPreferred),
     PARALLEL_FILES,
     async (source) => {
+      const start = performance.now();
       const { readDetails } = pending.get(source.path) ?? {};
       try {
         if (readDetails) {
@@ -144,12 +177,19 @@ export async function loadClips(
         }
       } catch (error) {
         console.warn(`Could not read ${source.path}`, error);
+        logStep(`A folder could not be read, ${describeError(error)}`);
         completed.set(source.path, undefined);
       }
-      done++;
+      slowest = Math.max(slowest, performance.now() - start);
+      progress.done++;
       if (performance.now() - lastReport >= REPORT_INTERVAL_MS) report();
     },
     signal,
+  );
+  await logged(
+    `Read ${unread.length} new folders`,
+    readAll,
+    () => `slowest ${Math.round(slowest)} ms`,
   );
   report();
 }

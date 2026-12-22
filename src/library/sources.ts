@@ -1,9 +1,11 @@
 import { isEventFolderName, isRelevantFile, splitPath } from '../domain/buildClips.ts';
 import type { SourceFile } from '../domain/clip.ts';
-import type { FolderCache } from './folderStore.ts';
+import { logged } from '../diagnostics.ts';
+import type { KnownFolder } from './folderStore.ts';
 
 /** Holds no events, but can hold thousands of files. */
-const RECENT_CLIPS_NAME = 'recentclips';
+const RECENT_CLIPS = 'recentclips';
+const CAR_FOLDERS = ['teslacam', 'savedclips', 'sentryclips', RECENT_CLIPS];
 /** Deep enough to pick the drive itself, without walking through a whole computer. */
 const MAX_DEPTH = 5;
 
@@ -16,6 +18,8 @@ export interface FolderContents {
 /** A folder with clips. Its contents are only read when needed, because that can be slow. */
 export interface FolderSource {
   path: string;
+  /** Set for event folders the browser gave lasting access to. */
+  directory?: FileSystemDirectoryHandle;
   read(): Promise<FolderContents>;
 }
 
@@ -47,82 +51,106 @@ async function listFiles(folder: FileSystemDirectoryHandle, path: string): Promi
   return files;
 }
 
-/** An event folder. What is in the cache does not have to be read from the drive. */
-function eventFolder(
-  folder: FileSystemDirectoryHandle,
+/** An event folder that was read before. Only opening a video needs the drive. */
+export function rememberedFolder(
   path: string,
-  cache: FolderCache,
+  { fileNames, eventText }: KnownFolder,
+  findFolder: (path: string) => Promise<FileSystemDirectoryHandle>,
 ): FolderSource {
+  // Files are not looked up one by one, because Chrome for Android lists the folder each time.
+  let listing: Promise<readonly SourceFile[]> | undefined;
+  const open = async (filePath: string) => {
+    listing ??= findFolder(path).then((folder) => listFiles(folder, path));
+    try {
+      const file = (await listing).find((candidate) => candidate.path === filePath);
+      if (!file) throw new DOMException('The file is not in its folder.', 'NotFoundError');
+      return await file.open();
+    } catch (error) {
+      // The drive may be back at the next attempt.
+      listing = undefined;
+      throw error;
+    }
+  };
+  const files = fileNames.map((name): SourceFile => {
+    const filePath = `${path}/${name}`;
+    return { path: filePath, open: () => open(filePath) };
+  });
+  return { path, read: async () => ({ files, eventText }) };
+}
+
+/** A folder that can hold a lot, but no events that are worth waiting for. */
+function lazyFolder(folder: FileSystemDirectoryHandle, path: string, depth: number): FolderSource {
   return {
     path,
     async read() {
-      const known = cache.get(path);
-      if (!known) return { files: await listFiles(folder, path) };
-      const files = known.fileNames.map((name) => ({
-        path: `${path}/${name}`,
-        open: async () => (await folder.getFileHandle(name)).getFile(),
-      }));
-      return { files, eventText: known.eventText };
+      const files: SourceFile[] = [];
+      for (const source of await findFolders(folder, path, depth)) {
+        files.push(...(await source.read()).files);
+      }
+      return { files };
     },
   };
 }
 
-/** RecentClips. Listing it can take long, so that must not hold up the events. */
-function recentFolder(
-  folder: FileSystemDirectoryHandle,
-  path: string,
-  depth: number,
-): FolderSource {
-  return {
-    path,
-    async read() {
-      const sources = await findFolders(folder, path, depth, new Map());
-      const contents = await Promise.all(sources.map((source) => source.read()));
-      return { files: contents.flatMap(({ files }) => files) };
-    },
-  };
-}
+const count = (found: readonly FolderSource[]) => `${found.length} folders with clips`;
 
 async function findFolders(
   folder: FileSystemDirectoryHandle,
   path: string,
   depth: number,
-  cache: FolderCache,
 ): Promise<FolderSource[]> {
-  const found: FolderSource[] = [];
+  const events: FolderSource[] = [];
   const files: SourceFile[] = [];
-  const nested: Promise<FolderSource[]>[] = [];
+  const subfolders: FileSystemDirectoryHandle[] = [];
   for await (const entry of folder.values()) {
     if (entry.name.startsWith('.')) continue;
     const entryPath = `${path}/${entry.name}`;
-    if (entry.kind === 'file') {
-      const handle = entry as FileSystemFileHandle;
-      if (isRelevantFile(handle.name)) {
-        files.push({ path: entryPath, open: () => handle.getFile() });
+    if (entry.kind === 'directory') {
+      const directory = entry as FileSystemDirectoryHandle;
+      if (isEventFolderName(entry.name)) {
+        const read = async () => ({ files: await listFiles(directory, entryPath) });
+        events.push({ path: entryPath, directory, read });
+      } else {
+        subfolders.push(directory);
       }
-      continue;
-    }
-    const subfolder = entry as FileSystemDirectoryHandle;
-    if (isEventFolderName(entry.name)) {
-      found.push(eventFolder(subfolder, entryPath, cache));
-    } else if (entry.name.toLowerCase() === RECENT_CLIPS_NAME) {
-      found.push(recentFolder(subfolder, entryPath, depth + 1));
-    } else if (depth < MAX_DEPTH) {
-      // Folders of the operating system refuse access. Those hold no clips.
-      nested.push(findFolders(subfolder, entryPath, depth + 1, cache).catch(() => []));
+    } else if (isRelevantFile(entry.name)) {
+      const handle = entry as FileSystemFileHandle;
+      files.push({ path: entryPath, open: () => handle.getFile() });
     }
   }
-  if (files.length > 0) found.push({ path, read: async () => ({ files }) });
-  return [...found, ...(await Promise.all(nested)).flat()];
+  const own: FolderSource[] = files.length > 0 ? [{ path, read: async () => ({ files }) }] : [];
+  if (depth === MAX_DEPTH) return [...events, ...own];
+
+  // Next to the folders of the car, a drive can hold anything. That is left for last.
+  const isCarFolder = ({ name }: { name: string }) => CAR_FOLDERS.includes(name.toLowerCase());
+  const hasCarFolders = subfolders.some(isCarFolder);
+  const later: FolderSource[] = [];
+  const nested: FolderSource[] = [];
+  for (const subfolder of subfolders) {
+    const { name } = subfolder;
+    const subpath = `${path}/${name}`;
+    const isRecent = name.toLowerCase() === RECENT_CLIPS;
+    if (isRecent || (hasCarFolders && !isCarFolder(subfolder))) {
+      later.push(lazyFolder(subfolder, subpath, depth + 1));
+      continue;
+    }
+    // One at a time, so that a clip the user opens does not have to wait for all of them.
+    const listing = findFolders(subfolder, subpath, depth + 1);
+    try {
+      nested.push(
+        ...(await (isCarFolder(subfolder) ? logged(`List ${name}`, listing, count) : listing)),
+      );
+    } catch {
+      // Folders of the operating system refuse access. Those hold no clips.
+    }
+  }
+  return [...events, ...own, ...nested, ...later];
 }
 
 /**
  * Finds all folders that can hold clips. Event folders are recognised by their name and not opened
  * yet, which makes this fast even with hundreds of events.
  */
-export function foldersFromDirectory(
-  root: FileSystemDirectoryHandle,
-  cache: FolderCache,
-): Promise<FolderSource[]> {
-  return findFolders(root, root.name, 0, cache);
+export function foldersFromDirectory(root: FileSystemDirectoryHandle): Promise<FolderSource[]> {
+  return logged('List the chosen folder', findFolders(root, root.name, 0), count);
 }

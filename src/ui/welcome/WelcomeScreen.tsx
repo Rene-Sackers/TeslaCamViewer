@@ -1,5 +1,6 @@
 import { FolderOpen, ShieldCheck } from 'lucide-react';
 import type { RecentFolder } from '../../library/folderStore.ts';
+import { CopyReportButton } from '../common/CopyReportButton.tsx';
 import { ProgressBar } from '../common/ProgressBar.tsx';
 import { RecentFolderList } from '../library/RecentFolderList.tsx';
 import styles from './WelcomeScreen.module.css';
@@ -29,6 +30,7 @@ export function WelcomeScreen({
         <div className={styles.progress}>
           <ProgressBar label="Looking for clips" />
         </div>
+        <CopyReportButton />
       </main>
     );
   }

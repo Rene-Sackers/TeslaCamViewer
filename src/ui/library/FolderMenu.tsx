@@ -1,6 +1,7 @@
 import { FolderOpen } from 'lucide-react';
 import { useId, useRef } from 'react';
 import type { RecentFolder } from '../../library/folderStore.ts';
+import { CopyReportButton } from '../common/CopyReportButton.tsx';
 import { IconButton } from '../common/IconButton.tsx';
 import { Popover } from '../common/Popover.tsx';
 import styles from './FolderMenu.module.css';
@@ -44,6 +45,7 @@ export function FolderMenu({
         <button type="button" className={styles.choose} onClick={() => closeAnd(onChooseFolder)}>
           Choose another folder…
         </button>
+        <CopyReportButton />
       </Popover>
     </>
   );
