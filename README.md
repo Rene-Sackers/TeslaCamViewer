@@ -8,7 +8,8 @@ app: there is no server, and your clips never leave your device.
 - **One timeline per clip.** The one-minute files play as a single recording on real clock time.
   Moments the car did not record are hatched and skipped.
 - **Jump to the event.** Events are marked on the timeline, with the camera that triggered them where
-  that is known.
+  that is known. Clips open 3 seconds before their event, with that camera
+  enlarged.
 - **Any camera setup.** Four cameras, six cameras, or names the app has never seen.
 - **Driving data.** Speed, steering, pedals, blinkers, gear, G-force, Autopilot state and the driven
   route, for footage that contains it. Cars leave it out while parked.

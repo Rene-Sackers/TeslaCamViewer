@@ -7,15 +7,16 @@ import { PlaybackEngine, type PlaybackState } from './PlaybackEngine.ts';
 export function usePlaybackEngine(
   timeline: Timeline,
   cameras: readonly CameraId[],
+  startAt = 0,
 ): PlaybackEngine | undefined {
   const [engine, setEngine] = useState<PlaybackEngine>();
   useEffect(() => {
-    const created = new PlaybackEngine(timeline, cameras);
+    const created = new PlaybackEngine(timeline, cameras, startAt);
     // The engine owns video elements and must be disposed, so it can only be created in an effect.
     // oxlint-disable-next-line react/set-state-in-effect
     setEngine(created);
     return () => created.dispose();
-  }, [timeline, cameras]);
+  }, [timeline, cameras, startAt]);
   return engine;
 }
 

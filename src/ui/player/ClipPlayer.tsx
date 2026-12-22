@@ -21,6 +21,11 @@ import { TimelineBar } from './TimelineBar.tsx';
 import { useFullscreen } from './useFullscreen.ts';
 import { usePlayerShortcuts } from './usePlayerShortcuts.ts';
 
+/** A clip opens this long before its event. */
+const OPEN_LEAD_SECONDS = 3;
+/** Lead-in when jumping to the event, so the viewer sees what led up to it. */
+const JUMP_LEAD_SECONDS = 5;
+
 interface ClipPlayerProps {
   clip: Clip;
   timeline: Timeline;
@@ -32,7 +37,9 @@ interface ClipPlayerProps {
 }
 
 export function ClipPlayer(props: ClipPlayerProps) {
-  const engine = usePlaybackEngine(props.timeline, props.clip.cameras);
+  const { timeline, clip } = props;
+  const startAt = eventLeadIn(timeline, OPEN_LEAD_SECONDS);
+  const engine = usePlaybackEngine(timeline, clip.cameras, startAt);
   return engine ? <PlayerView {...props} engine={engine} /> : null;
 }
 
@@ -48,7 +55,10 @@ function PlayerView({
 }: ClipPlayerProps & { engine: PlaybackEngine }) {
   const view = useRef<HTMLElement>(null);
   const { cameras, loading, segmentIndex } = usePlaybackState(engine);
-  const [mainCamera, setMainCamera] = useState<CameraId>(clip.cameras[0]!);
+  const triggerCamera = cameraFromCode(clip.event?.cameraCode);
+  const [mainCamera, setMainCamera] = useState<CameraId>(
+    () => clip.cameras.find((camera) => camera === triggerCamera) ?? clip.cameras[0]!,
+  );
   const { isFullscreen, toggleFullscreen } = useFullscreen(view);
   const telemetry = useTelemetry(timeline, segmentIndex);
   /** Only set while the user chooses what to export. */
@@ -58,7 +68,7 @@ function PlayerView({
   );
   const exporter = useExport();
 
-  const eventStart = eventLeadIn(timeline);
+  const eventStart = eventLeadIn(timeline, JUMP_LEAD_SECONDS);
   const jumpToEvent =
     eventStart === undefined
       ? undefined
@@ -122,7 +132,7 @@ function PlayerView({
           players={engine.players}
           statuses={cameras}
           mainCamera={mainCamera}
-          triggerCamera={cameraFromCode(clip.event?.cameraCode)}
+          triggerCamera={triggerCamera}
           onMainCameraChange={setMainCamera}
           showOthers={settings.showOtherCameras}
         >

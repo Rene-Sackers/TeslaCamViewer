@@ -47,9 +47,6 @@ const MAX_CLOCK_DIFFERENCE_MS = 60_000;
 const MAX_DURATION_SPREAD = 3;
 /** Shorter pauses are rounding noise in the start times. */
 const MIN_GAP_SECONDS = 0.25;
-/** Lead-in when jumping to an event, so the viewer sees what led up to it. */
-const EVENT_LEAD_SECONDS = 5;
-
 function median(values: readonly number[]): number {
   const sorted = values.toSorted((a, b) => a - b);
   const middle = sorted.length >> 1;
@@ -180,8 +177,8 @@ export function locate(
   return { time: Math.max(clamped, start), segmentIndex: index };
 }
 
-/** Where to start watching for the event, or undefined if the clip has none. */
-export function eventLeadIn(timeline: Timeline): number | undefined {
+/** The given number of seconds before the event, or undefined if the clip has none. */
+export function eventLeadIn(timeline: Timeline, seconds: number): number | undefined {
   if (timeline.eventAt === undefined) return undefined;
-  return Math.max(0, timeline.eventAt - EVENT_LEAD_SECONDS);
+  return Math.max(0, timeline.eventAt - seconds);
 }

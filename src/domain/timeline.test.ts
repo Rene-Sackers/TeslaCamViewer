@@ -94,8 +94,9 @@ describe('timeline', () => {
   });
 
   it('starts a little before the event', () => {
-    expect(eventLeadIn(timelineOf(twoSegments, '2026-07-01T10:01:30')!)).toBe(85);
-    expect(eventLeadIn(timelineOf(twoSegments, '2026-07-01T10:00:02')!)).toBe(0);
+    expect(eventLeadIn(timelineOf(twoSegments, '2026-07-01T10:01:30')!, 5)).toBe(85);
+    expect(eventLeadIn(timelineOf(twoSegments, '2026-07-01T10:00:02')!, 5)).toBe(0);
+    expect(eventLeadIn(timelineOf(twoSegments)!, 5)).toBeUndefined();
   });
 
   it('skips gaps when looking up a position', () => {
