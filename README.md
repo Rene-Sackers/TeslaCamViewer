@@ -45,7 +45,7 @@ location of the event to OpenStreetMap.
 and in a subfolder. HTTPS is required for installing the app and for remembering the folder.
 
 - **GitHub Pages:** set _Settings › Pages › Source_ to _GitHub Actions_. Every push to `main` is then
-  checked and published by [the workflow](.github/workflows/deploy.yml).
+  checked and published, as long as the repository is public, by [the workflow](.github/workflows/deploy.yml).
 - **Azure Storage:** enable _Static website_ with `index.html` as the index document, and upload the
   contents of `dist` to the `$web` container.
 
