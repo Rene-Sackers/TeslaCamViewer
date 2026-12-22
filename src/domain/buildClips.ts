@@ -26,9 +26,10 @@ export interface ClipFolder {
   segments: ClipSegment[];
   eventFile?: SourceFile;
   thumbnail?: SourceFile;
+  files: SourceFile[];
 }
 
-function splitPath(path: string): { folder: string; name: string } {
+export function splitPath(path: string): { folder: string; name: string } {
   const slash = path.lastIndexOf('/');
   return { folder: path.slice(0, Math.max(slash, 0)), name: path.slice(slash + 1) };
 }
@@ -36,6 +37,11 @@ function splitPath(path: string): { folder: string; name: string } {
 export function isRelevantFile(name: string): boolean {
   const lower = name.toLowerCase();
   return VIDEO_NAME.test(name) || EVENT_FILE_NAMES.includes(lower) || lower === THUMBNAIL_NAME;
+}
+
+/** Whether the car makes a folder with this name for a single event. */
+export function isEventFolderName(name: string): boolean {
+  return EVENT_FOLDER_NAME.test(name);
 }
 
 function folderType(path: string): ClipType | undefined {
@@ -82,7 +88,14 @@ export function groupFolders(files: Iterable<SourceFile>): ClipFolder[] {
 
     if (videos.size > 0) {
       const segments = groupSegments(videos);
-      folders.push({ path, type: folderType(path), segments, eventFile, thumbnail });
+      folders.push({
+        path,
+        type: folderType(path),
+        segments,
+        eventFile,
+        thumbnail,
+        files: folderFiles,
+      });
     }
   }
   return folders;
@@ -113,7 +126,7 @@ function listCameras(segments: readonly ClipSegment[]): CameraId[] {
 function guessType(folder: ClipFolder, event: ClipEvent | undefined): ClipType {
   if (event?.reason?.startsWith('sentry')) return 'sentry';
   const { name } = splitPath(folder.path);
-  return event || EVENT_FOLDER_NAME.test(name) ? 'saved' : 'recent';
+  return event || isEventFolderName(name) ? 'saved' : 'recent';
 }
 
 /** Turns one folder into clips: one per event folder, or one per uninterrupted recent drive. */
@@ -132,6 +145,10 @@ export function clipsFromFolder(folder: ClipFolder, event?: ClipEvent): Clip[] {
       event,
       // RecentClips holds a single thumbnail for the whole folder, so it fits none of the clips.
       thumbnail: type === 'recent' ? undefined : folder.thumbnail,
+      files:
+        type === 'recent'
+          ? segments.flatMap((segment) => [...segment.cameras.values()])
+          : folder.files,
     };
   });
 }

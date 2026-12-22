@@ -3,7 +3,15 @@ import { categorize, describeClip, filterClips } from './categories.ts';
 import type { Clip, ClipType } from './clip.ts';
 
 function clip(type: ClipType, reason?: string): Clip {
-  return { id: `${type}/${reason}`, type, time: 0, segments: [], cameras: [], event: { reason } };
+  return {
+    id: `${type}/${reason}`,
+    type,
+    time: 0,
+    segments: [],
+    cameras: [],
+    files: [],
+    event: { reason },
+  };
 }
 
 describe('categories', () => {

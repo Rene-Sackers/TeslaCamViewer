@@ -29,6 +29,8 @@ export interface Clip {
   cameras: readonly CameraId[];
   event?: ClipEvent;
   thumbnail?: SourceFile;
+  /** Everything that belongs to this clip only, and goes when it is deleted. */
+  files: readonly SourceFile[];
 }
 
 /** Length of a full segment, used until the real duration has been read from the files. */
