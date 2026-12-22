@@ -4,9 +4,9 @@ import { useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, type R
 import { categorize, describeClip } from '../../domain/categories.ts';
 import { estimateDuration, type Clip } from '../../domain/clip.ts';
 import { dayKey, formatDay, formatDuration, formatTime } from '../../domain/wallTime.ts';
-import { useObjectUrl } from '../common/useObjectUrl.ts';
 import { CATEGORY_ICONS, TYPE_ICONS } from './categoryIcons.ts';
 import styles from './ClipList.module.css';
+import { useThumbnail } from './useThumbnail.ts';
 
 export interface ClipListHandle {
   scrollToClip(id: string): void;
@@ -117,7 +117,7 @@ interface ClipRowProps {
 }
 
 function ClipRow({ clip, isLocked, isSelected, onSelect }: ClipRowProps) {
-  const thumbnail = useObjectUrl(clip.thumbnail);
+  const thumbnail = useThumbnail(clip);
   const TypeIcon = TYPE_ICONS[clip.type];
   const CategoryIcon = CATEGORY_ICONS[categorize(clip).id];
   const place = clip.event?.city;
