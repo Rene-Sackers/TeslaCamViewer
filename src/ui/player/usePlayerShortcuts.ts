@@ -10,7 +10,9 @@ function handlesOwnKeys(
   focusedByKeyboard: boolean,
 ): boolean {
   if (!(target instanceof Element)) return false;
-  if (target.closest('input, select, textarea, dialog')) return true;
+  if (target.closest('select, textarea, dialog')) return true;
+  const input = target.closest('input');
+  if (input) return input.type !== 'checkbox' || key === ' ';
   const isActivation = key === ' ' || key === 'Enter';
   return isActivation && focusedByKeyboard && target.closest('button, a') !== null;
 }

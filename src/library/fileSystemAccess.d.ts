@@ -15,4 +15,10 @@ interface Window {
     id?: string;
     mode?: 'read' | 'readwrite';
   }): Promise<FileSystemDirectoryHandle>;
+  showSaveFilePicker?(options?: {
+    id?: string;
+    suggestedName?: string;
+    startIn?: 'videos';
+    types?: { description: string; accept: Record<string, string[]> }[];
+  }): Promise<FileSystemFileHandle>;
 }

@@ -17,9 +17,19 @@
   text-align: right;
 }
 
-.bar {
+/* Holds the bar and the handles of a selection. */
+.rail {
   position: relative;
   flex: 1;
+}
+
+/* Room for the handles, which reach beyond the ends of the bar. */
+.selecting {
+  margin: 0 var(--space-6);
+}
+
+.bar {
+  position: relative;
   height: 36px;
   cursor: pointer;
   touch-action: none;
@@ -71,6 +81,81 @@
   border-radius: 50%;
   background: var(--color-text);
   box-shadow: 0 1px 4px rgb(0 0 0 / 50%);
+  /* Stays visible on top of a handle without getting in the way of grabbing it. */
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* Footage outside the selection. */
+.excluded {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--color-background);
+  opacity: 0.7;
+}
+
+/* A frame around the selected section, in a colour that the track does not use otherwise. */
+.selection {
+  position: absolute;
+  top: 11px;
+  bottom: 11px;
+  border-block: 3px solid var(--color-warning);
+  pointer-events: none;
+}
+
+/* The hit area is wider than the grip and lies outside the section, so two never overlap. */
+.handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 24px;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.startHandle {
+  margin-left: -24px;
+}
+
+/* The grip: a tab against the edge of the section, with a line to hold on to. */
+.handle::before,
+.handle::after {
+  content: '';
+  position: absolute;
+}
+
+.handle::before {
+  top: 6px;
+  bottom: 6px;
+  width: 12px;
+  background: var(--color-warning);
+}
+
+.handle::after {
+  top: 13px;
+  bottom: 13px;
+  width: 2px;
+  background: var(--color-background);
+}
+
+.startHandle::before {
+  right: 0;
+  border-radius: var(--radius-small) 0 0 var(--radius-small);
+}
+
+.startHandle::after {
+  right: 5px;
+}
+
+.endHandle::before {
+  left: 0;
+  border-radius: 0 var(--radius-small) var(--radius-small) 0;
+}
+
+.endHandle::after {
+  left: 5px;
 }
 
 .tooltip {

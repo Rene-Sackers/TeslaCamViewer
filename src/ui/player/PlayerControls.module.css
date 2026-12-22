@@ -1,3 +1,7 @@
+.container {
+  container-type: inline-size;
+}
+
 .controls {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -46,6 +50,19 @@
 
 .rate option {
   background: var(--color-surface-raised);
+}
+
+/* Too narrow for one row: playback goes on top, the other buttons below it. */
+@container (max-width: 560px) {
+  .controls {
+    grid-template-columns: auto 1fr;
+  }
+
+  .group:nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    justify-content: center;
+  }
 }
 
 @media (max-width: 640px) {

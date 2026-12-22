@@ -6,17 +6,32 @@ export interface VideoSample {
   size: number;
   /** Presentation time in seconds. */
   time: number;
+  /** When the frame has to be decoded, in seconds. Differs from `time` if frames are reordered. */
+  decodeTime: number;
+  /** Whether decoding can start at this frame. */
+  isKey: boolean;
 }
 
 export interface VideoTrack {
   codec: 'h264' | 'h265';
   /** Number of bytes that hold the length of each NAL unit. */
   nalLengthSize: number;
+  width: number;
+  height: number;
+  /** The complete `avc1` or `hvc1` box, which describes the format of the frames. */
+  sampleEntry: Uint8Array<ArrayBuffer>;
+  /** Contents of the `avcC` or `hvcC` box, which a decoder needs to start. */
+  decoderConfig: Uint8Array<ArrayBuffer>;
+  /** In decoding order. */
   samples: VideoSample[];
 }
 
 /** Size of the fixed fields of a video sample entry, before its child boxes. */
 const VISUAL_ENTRY_BYTES = 78;
+
+function copyBytes(view: DataView, start: number, end: number): Uint8Array<ArrayBuffer> {
+  return new Uint8Array(view.buffer, view.byteOffset + start, end - start).slice();
+}
 
 function readFormat(view: DataView, table: Box): Omit<VideoTrack, 'samples'> | undefined {
   const description = findBox(view, table, 'stsd');
@@ -26,10 +41,17 @@ function readFormat(view: DataView, table: Box): Omit<VideoTrack, 'samples'> | u
 
   const children = { ...entry, start: entry.start + VISUAL_ENTRY_BYTES };
   const avc = findBox(view, children, 'avcC');
-  if (avc) return { codec: 'h264', nalLengthSize: (view.getUint8(avc.start + 4) & 3) + 1 };
   const hevc = findBox(view, children, 'hvcC');
-  if (hevc) return { codec: 'h265', nalLengthSize: (view.getUint8(hevc.start + 21) & 3) + 1 };
-  return undefined;
+  const config = avc ?? hevc;
+  if (!config) return undefined;
+  return {
+    codec: avc ? 'h264' : 'h265',
+    nalLengthSize: (view.getUint8(config.start + (avc ? 4 : 21)) & 3) + 1,
+    width: view.getUint16(entry.start + 24),
+    height: view.getUint16(entry.start + 26),
+    sampleEntry: copyBytes(view, description.start + 8, entry.end),
+    decoderConfig: copyBytes(view, config.start, config.end),
+  };
 }
 
 function readSizes(view: DataView, table: Box): number[] {
@@ -92,19 +114,37 @@ function* readRuns(view: DataView, box: Box, signed: boolean): Generator<number>
   }
 }
 
-function readTimes(view: DataView, table: Box, timescale: number): number[] {
+interface SampleTime {
+  time: number;
+  decodeTime: number;
+}
+
+function readTimes(view: DataView, table: Box, timescale: number): SampleTime[] {
   const durations = findBox(view, table, 'stts');
   if (!durations) return [];
   const reordering = findBox(view, table, 'ctts');
   const shifts = reordering ? [...readRuns(view, reordering, true)] : [];
 
-  const times: number[] = [];
+  const times: SampleTime[] = [];
   let decodeTime = 0;
   for (const duration of readRuns(view, durations, false)) {
-    times.push((decodeTime + (shifts[times.length] ?? 0)) / timescale);
+    times.push({
+      time: (decodeTime + (shifts[times.length] ?? 0)) / timescale,
+      decodeTime: decodeTime / timescale,
+    });
     decodeTime += duration;
   }
   return times;
+}
+
+/** Indices of the frames where decoding can start, or undefined if that is every frame. */
+function readKeyFrames(view: DataView, table: Box): Set<number> | undefined {
+  const box = findBox(view, table, 'stss');
+  if (!box) return undefined;
+  const count = view.getUint32(box.start + 4);
+  return new Set(
+    Array.from({ length: count }, (_, index) => view.getUint32(box.start + 8 + index * 4) - 1),
+  );
 }
 
 /** Lists the frames of the first video track. `view` holds the contents of the `moov` box. */
@@ -122,12 +162,14 @@ export function readVideoTrack(view: DataView): VideoTrack | undefined {
     const sizes = readSizes(view, table);
     const offsets = readSampleOffsets(view, table, sizes);
     const times = readTimes(view, table, timescale);
+    const keyFrames = readKeyFrames(view, table);
     const count = Math.min(sizes.length, offsets.length, times.length);
 
     const samples = Array.from({ length: count }, (_, index) => ({
       offset: offsets[index]!,
       size: sizes[index]!,
-      time: times[index]!,
+      ...times[index]!,
+      isKey: keyFrames?.has(index) ?? true,
     }));
     return { ...format, samples };
   }

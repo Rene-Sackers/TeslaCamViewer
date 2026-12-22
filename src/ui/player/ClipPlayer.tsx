@@ -2,7 +2,10 @@ import { useRef, useState } from 'react';
 import { describeClip } from '../../domain/categories.ts';
 import { cameraFromCode, type CameraId } from '../../domain/cameras.ts';
 import type { Clip } from '../../domain/clip.ts';
-import { eventLeadIn, type Timeline } from '../../domain/timeline.ts';
+import { moveEnd, moveStart } from '../../domain/selection.ts';
+import { eventLeadIn, type TimeRange, type Timeline } from '../../domain/timeline.ts';
+import { planDuration, planExport } from '../../export/exportPlan.ts';
+import { canCombineCameras, useExport } from '../../export/useExport.ts';
 import type { PlaybackEngine } from '../../player/PlaybackEngine.ts';
 import { usePlaybackEngine, usePlaybackState, usePlaybackTime } from '../../player/usePlayback.ts';
 import { useTelemetry, type ClipTelemetry } from '../../player/useTelemetry.ts';
@@ -11,6 +14,8 @@ import { RouteSketch } from '../telemetry/RouteSketch.tsx';
 import { TelemetryOverlay } from '../telemetry/TelemetryOverlay.tsx';
 import { CameraGrid } from './CameraGrid.tsx';
 import styles from './ClipPlayer.module.css';
+import { ExportDialog } from './ExportDialog.tsx';
+import { ExportPanel } from './ExportPanel.tsx';
 import { PlayerControls } from './PlayerControls.tsx';
 import { TimelineBar } from './TimelineBar.tsx';
 import { useFullscreen } from './useFullscreen.ts';
@@ -46,6 +51,12 @@ function PlayerView({
   const [mainCamera, setMainCamera] = useState<CameraId>(clip.cameras[0]!);
   const { isFullscreen, toggleFullscreen } = useFullscreen(view);
   const telemetry = useTelemetry(timeline, segmentIndex);
+  /** Only set while the user chooses what to export. */
+  const [section, setSection] = useState<TimeRange>();
+  const [exportedCameras, setExportedCameras] = useState<ReadonlySet<CameraId>>(
+    () => new Set(canCombineCameras ? clip.cameras : clip.cameras.slice(0, 1)),
+  );
+  const exporter = useExport();
 
   const eventStart = eventLeadIn(timeline);
   const jumpToEvent =
@@ -59,6 +70,23 @@ function PlayerView({
 
   const toggleOtherCameras = () =>
     onSettingsChange({ showOtherCameras: !settings.showOtherCameras });
+
+  const wholeClip: TimeRange = { start: 0, end: timeline.duration };
+  const toggleExport = () => setSection(section ? undefined : wholeClip);
+  // Setting an edge beyond the other one starts a new section, up to that end of the clip.
+  const setSectionStart = () => {
+    const isBeyondEnd = engine.time >= section!.end;
+    setSection(moveStart(isBeyondEnd ? wholeClip : section!, engine.time));
+  };
+  const setSectionEnd = () => {
+    const isBeforeStart = engine.time <= section!.start;
+    setSection(moveEnd(isBeforeStart ? wholeClip : section!, engine.time, timeline.duration));
+  };
+  const chosenCameras = clip.cameras.filter((camera) => exportedCameras.has(camera));
+  const startExport = () => {
+    engine.pause();
+    void exporter.start(timeline, section!, chosenCameras);
+  };
 
   usePlayerShortcuts({
     ' ': () => engine.toggle(),
@@ -74,6 +102,9 @@ function PlayerView({
     l: () => onSettingsChange({ showSidebar: !settings.showSidebar }),
     Delete: onDelete,
     f: toggleFullscreen,
+    x: toggleExport,
+    i: section && setSectionStart,
+    o: section && setSectionEnd,
     ...Object.fromEntries(
       clip.cameras.map((camera, index) => [String(index + 1), () => setMainCamera(camera)]),
     ),
@@ -109,7 +140,12 @@ function PlayerView({
         </CameraGrid>
       </div>
       <div className={styles.bottom}>
-        <TimelineBar engine={engine} eventLabel={describeClip(clip)} />
+        <TimelineBar
+          engine={engine}
+          eventLabel={describeClip(clip)}
+          selection={section}
+          onSelectionChange={setSection}
+        />
         <PlayerControls
           engine={engine}
           onOlderClip={onOlderClip}
@@ -119,10 +155,30 @@ function PlayerView({
           onToggleOtherCameras={clip.cameras.length > 1 ? toggleOtherCameras : undefined}
           showTelemetry={settings.showTelemetry}
           onToggleTelemetry={toggleTelemetry}
+          isExporting={section !== undefined}
+          onToggleExport={toggleExport}
           isFullscreen={isFullscreen}
           onToggleFullscreen={toggleFullscreen}
         />
+        {section && (
+          <ExportPanel
+            startTime={timeline.startTime + section.start * 1000}
+            endTime={timeline.startTime + section.end * 1000}
+            duration={planDuration(planExport(timeline, section, chosenCameras))}
+            cameras={clip.cameras}
+            selectedCameras={exportedCameras}
+            onSelectedCamerasChange={setExportedCameras}
+            canCombine={canCombineCameras}
+            onSetStart={setSectionStart}
+            onSetEnd={setSectionEnd}
+            onExport={startExport}
+            onClose={() => setSection(undefined)}
+          />
+        )}
       </div>
+      {exporter.state && (
+        <ExportDialog state={exporter.state} onCancel={exporter.cancel} onClose={exporter.close} />
+      )}
     </section>
   );
 }

@@ -4,6 +4,10 @@ import { clipsFromFolder, groupFolders } from '../domain/buildClips.ts';
 import type { Clip, SourceFile } from '../domain/clip.ts';
 import { parseEvent } from '../domain/event.ts';
 import { buildTimeline, type MediaInfo } from '../domain/timeline.ts';
+import { planDuration, planExport } from '../export/exportPlan.ts';
+import { exportVideo } from '../export/exportVideo.ts';
+import { BlobOutput } from '../export/output.ts';
+import { loadTrack } from '../export/samples.ts';
 import { extractTelemetry } from './extractTelemetry.ts';
 import { readMediaInfo } from './mp4File.ts';
 
@@ -60,6 +64,36 @@ describe.skipIf(clips.length === 0)('real footage', () => {
         expect(Math.abs(sample.longitudinalG)).toBeLessThan(3);
         expect(sample.accelerator).toBeLessThanOrEqual(100);
       }
+    },
+  );
+
+  it.each(clips.filter((clip) => clip.segments.length > 1).map((clip) => [clip.id, clip] as const))(
+    'joins two files of %s without driving data',
+    async (_, clip) => {
+      const timeline = await timelineOf(clip);
+      const second = timeline.segments[1]!;
+      const section = { start: second.start - 5.3, end: second.start + 5 };
+      const plan = planExport(timeline, section, [clip.cameras[0]!]);
+      const pieces = await Promise.all(
+        plan.map(async (piece) => ({
+          ...piece,
+          parts: await Promise.all(
+            piece.parts.map(async (part) => ({ ...part, source: await part.source.open() })),
+          ),
+        })),
+      );
+      const output = new BlobOutput();
+      await exportVideo(pieces, output, {
+        signal: new AbortController().signal,
+        onProgress: () => {},
+      });
+
+      const { samples } = await loadTrack(output.result);
+      expect((await readMediaInfo(output.result))!.duration).toBeCloseTo(planDuration(plan), 3);
+      expect(samples[0]!.isKey).toBe(true);
+      expect(samples.length).toBeGreaterThan(200);
+      expect(samples.at(-1)!.offset + samples.at(-1)!.size).toBeLessThan(output.result.size);
+      expect(await extractTelemetry(output.result)).toEqual([]);
     },
   );
 });

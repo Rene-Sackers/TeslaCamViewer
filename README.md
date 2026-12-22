@@ -14,6 +14,7 @@ app: there is no server, and your clips never leave your device.
   route, for footage that contains it. Cars leave it out while parked.
 - **Browse and filter** by day, clip type and event type.
 - **Delete clips**, one at a time or many at once.
+- **Export a section** of a clip as one video, with one camera or several in one picture.
 - **Large video.** The clip list and the other cameras can both be hidden.
 - **Installable**, and works offline after the first visit.
 
@@ -37,6 +38,13 @@ a checkbox. You can still open and watch clips while you decide which ones to se
 The list of events appears first, based on the names of their folders. The app then reads what is in
 them, starting with the clips you are looking at. The next time it only reads what is new. If you changed files inside an event folder yourself, press _Read the folder again_.
 
+To export a section of a clip, press the scissors button. Choose the start and the end by dragging
+the handles on the timeline, or move to a moment and press `I` or `O`. Then choose the cameras. One
+camera is copied without loss of quality. Several cameras are combined into one picture, which is
+encoded again and takes longer. Some browsers cannot combine cameras. Parts that the car did not
+record are skipped, and location and driving data are removed. When you export one camera, some
+video players show up to half a second extra before the start.
+
 Deleted clips do not go to the recycle bin. Files in an event folder that the app does not know are
 left alone.
 
@@ -53,6 +61,8 @@ left alone.
 | `Delete`  | Delete the clip           |
 | `T`       | Driving data on or off    |
 | `F`       | Full screen               |
+| `X`       | Export on or off          |
+| `I` `O`   | Start or end of a section |
 
 ## Privacy
 
@@ -91,6 +101,7 @@ npm test
 | `src/media`   | Reading MP4 files and the driving data inside them               |
 | `src/library` | Opening a folder and finding the clips in it                     |
 | `src/player`  | Synchronised playback                                            |
+| `src/export`  | Exporting a section as one video                                 |
 | `src/ui`      | React components                                                 |
 
 Put your own `TeslaCam` folder in `data` to run extra tests against real footage. Git ignores that
