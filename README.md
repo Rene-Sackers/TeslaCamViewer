@@ -13,14 +13,22 @@ app: there is no server, and your clips never leave your device.
 - **Driving data.** Speed, steering, pedals, blinkers, gear, G-force, Autopilot state and the driven
   route, for footage that contains it. Cars leave it out while parked.
 - **Browse and filter** by day, clip type and event type.
+- **Delete clips**, one at a time or many at once.
+- **Large video.** The clip list and the other cameras can both be hidden.
 - **Installable**, and works offline after the first visit.
 
 Clips that the car has encrypted are listed, but only Tesla can unlock them.
 
 ## Using it
 
-Choose the `TeslaCam` folder of the USB drive, or a copy of it. Chrome and Edge remember the folder
-for the next visit. Other browsers ask for it every time. On iOS this needs version 18.4 or later.
+Choose the `TeslaCam` folder of the USB drive, or a copy of it. On iOS this needs version 18.4 or
+later.
+
+Chrome and Edge remember the last five folders and can delete clips. Other browsers only give access
+to the files once, so there you choose the folder on every visit and cannot delete anything.
+
+Deleted clips do not go to the recycle bin. Files in an event folder that the app does not know are
+left alone.
 
 | Key       | Action                    |
 | --------- | ------------------------- |
@@ -30,12 +38,16 @@ for the next visit. Other browsers ask for it every time. On iOS this needs vers
 | `E`       | Jump to the event         |
 | `P` `N`   | Older or newer clip       |
 | `1` – `9` | Enlarge a camera          |
+| `C`       | Other cameras on or off   |
+| `L`       | Clip list on or off       |
+| `Delete`  | Delete the clip           |
 | `T`       | Driving data on or off    |
 | `F`       | Full screen               |
 
 ## Privacy
 
-The app reads the files directly from your device. The published build also has a content security
+The app reads the files directly from your device. It only asks for permission to change the folder
+when you delete a clip. The published build also has a content security
 policy that blocks requests to other servers. "Open in maps" is a normal link: following it shows the
 location of the event to OpenStreetMap.
 
