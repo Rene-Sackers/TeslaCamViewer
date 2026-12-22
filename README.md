@@ -1,0 +1,80 @@
+# TeslaCam Viewer
+
+Watch Tesla dashcam and Sentry clips in the browser, with all cameras in sync. It is a static web
+app: there is no server, and your clips never leave your device.
+
+## Features
+
+- **One timeline per clip.** The one-minute files play as a single recording on real clock time.
+  Moments the car did not record are hatched and skipped.
+- **Jump to the event.** Events are marked on the timeline, with the camera that triggered them where
+  that is known.
+- **Any camera setup.** Four cameras, six cameras, or names the app has never seen.
+- **Driving data.** Speed, steering, pedals, blinkers, gear, G-force, Autopilot state and the driven
+  route, for footage that contains it. Cars leave it out while parked.
+- **Browse and filter** by day, clip type and event type.
+- **Installable**, and works offline after the first visit.
+
+Clips that the car has encrypted are listed, but only Tesla can unlock them.
+
+## Using it
+
+Choose the `TeslaCam` folder of the USB drive, or a copy of it. Chrome and Edge remember the folder
+for the next visit. Other browsers ask for it every time. On iOS this needs version 18.4 or later.
+
+| Key       | Action                    |
+| --------- | ------------------------- |
+| `Space`   | Play or pause             |
+| `←` `→`   | Back or forward 5 seconds |
+| `,` `.`   | Previous or next frame    |
+| `E`       | Jump to the event         |
+| `P` `N`   | Older or newer clip       |
+| `1` – `9` | Enlarge a camera          |
+| `T`       | Driving data on or off    |
+| `F`       | Full screen               |
+
+## Privacy
+
+The app reads the files directly from your device. The published build also has a content security
+policy that blocks requests to other servers. "Open in maps" is a normal link: following it shows the
+location of the event to OpenStreetMap.
+
+## Hosting
+
+`npm run build` writes the site to `dist`. All paths are relative, so it works at the root of a domain
+and in a subfolder. HTTPS is required for installing the app and for remembering the folder.
+
+- **GitHub Pages:** set _Settings › Pages › Source_ to _GitHub Actions_. Every push to `main` is then
+  checked and published by [the workflow](.github/workflows/deploy.yml).
+- **Azure Storage:** enable _Static website_ with `index.html` as the index document, and upload the
+  contents of `dist` to the `$web` container.
+
+## Development
+
+Needs Node.js 24.
+
+```sh
+npm install
+npm run dev
+npm test
+```
+
+| Folder        | Contents                                                         |
+| ------------- | ---------------------------------------------------------------- |
+| `src/domain`  | Clips, events, categories and the timeline, without browser code |
+| `src/media`   | Reading MP4 files and the driving data inside them               |
+| `src/library` | Opening a folder and finding the clips in it                     |
+| `src/player`  | Synchronised playback                                            |
+| `src/ui`      | React components                                                 |
+
+Put your own `TeslaCam` folder in `data` to run extra tests against real footage. Git ignores that
+folder.
+
+## Credits
+
+Built with what these projects worked out about the format:
+[TeslaCamPlayer](https://github.com/Rene-Sackers/TeslaCamPlayer),
+[teslacam-viewer](https://github.com/mews-se/teslacam-viewer) and
+[TeslaCamViewer](https://github.com/NateMccomb/TeslaCamViewer).
+
+Not affiliated with Tesla. [MIT license](LICENSE).
